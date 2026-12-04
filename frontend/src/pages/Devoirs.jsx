@@ -10,13 +10,13 @@ import {
   STATUTS_DEVOIR, TAILLE_MAX_FICHIER, TITRE_MAX, TYPES_DEVOIR,
   aFichierMock, corrigerDevoirEleve, creerDevoir, getClassesMatieresProf, getDevoirsEleve,
   getDevoirsProf, getFichierDevoirDownloadUrl, getRenduDownloadUrl, getSuiviDevoir,
-  lireDate, marquerDevoirFait, rendreDevoir, telechargerFichierMock, trierDevoirs,
+  lireDate, marquerDevoirFait, modifierDevoir, rendreDevoir, supprimerDevoir, telechargerFichierMock, trierDevoirs,
 } from '@/services/devoirs.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Page Devoirs, la même pour tous : ce qui s'affiche dépend des droits.
 //   - droit `devoirs_gerer` (professeur) : donner un devoir (avec pièces jointes facultatives),
-//     consulter ses devoirs, suivre les rendus des élèves et corriger (note + appréciation)
+//     le modifier ou le supprimer, consulter ses devoirs, suivre les rendus des élèves et corriger (note + appréciation)
 //   - sinon (élève) : filtrer par statut, marquer « fait » / « à faire », télécharger les
 //     pièces jointes, rendre en ligne avec fichiers et voir sa note et son appréciation.
 //
@@ -534,12 +534,26 @@ function DevoirsProf() {
   const classes = useAsync(getClassesMatieresProf); // menus du formulaire
   const [ouvert, setOuvert] = useState(false);
   const [devoirSuiviId, setDevoirSuiviId] = useState(null);
-  const [notice, setNotice] = useState(null); // { titre, echecs } après une création
+  const [devoirEdite, setDevoirEdite] = useState(null);
+  const [devoirASupprimer, setDevoirASupprimer] = useState(null);
+  const [notice, setNotice] = useState(null); // { titre, echecs, action } après une création, modification ou suppression
 
   const apresCreation = ({ devoir, echecs }) => {
     devoirs.setData(liste => trierDevoirs([devoir, ...(liste ?? [])]));
-    setNotice({ titre: devoir.titre, echecs });
+    setNotice({ titre: devoir.titre, echecs, action: 'ajouté' });
     setOuvert(false);
+  };
+
+  const apresModification = devoir => {
+    devoirs.setData(liste => trierDevoirs((liste ?? []).map(d => (d.id === devoir.id ? { ...d, ...devoir } : d))));
+    setNotice({ titre: devoir.titre, echecs: [], action: 'modifié' });
+    setDevoirEdite(null);
+  };
+
+  const apresSuppression = devoir => {
+    devoirs.setData(liste => (liste ?? []).filter(d => d.id !== devoir.id));
+    setNotice({ titre: devoir.titre, echecs: [], action: 'supprimé' });
+    setDevoirASupprimer(null);
   };
 
   return (
@@ -563,7 +577,12 @@ function DevoirsProf() {
               <ul className="flex flex-col gap-3">
                 {liste.map(devoir => (
                   <li key={devoir.id}>
-                    <CarteDevoir devoir={devoir} onSuivi={() => setDevoirSuiviId(devoir.id)} />
+                    <CarteDevoir
+                      devoir={devoir}
+                      onSuivi={() => setDevoirSuiviId(devoir.id)}
+                      onModifier={() => { setNotice(null); setDevoirEdite(devoir); }}
+                      onSupprimer={() => { setNotice(null); setDevoirASupprimer(devoir); }}
+                    />
                   </li>
                 ))}
               </ul>
@@ -575,6 +594,12 @@ function DevoirsProf() {
       </main>
 
       {ouvert && <Formulaire classes={classes} onCree={apresCreation} onClose={() => setOuvert(false)} />}
+      {devoirEdite && (
+        <Formulaire classes={classes} devoir={devoirEdite} onModifie={apresModification} onClose={() => setDevoirEdite(null)} />
+      )}
+      {devoirASupprimer && (
+        <ModalSuppression devoir={devoirASupprimer} onSupprime={apresSuppression} onClose={() => setDevoirASupprimer(null)} />
+      )}
       {devoirSuiviId && (
         <ModalSuiviDevoir
           devoirId={devoirSuiviId}
@@ -586,9 +611,10 @@ function DevoirsProf() {
   );
 }
 
-// Confirmation après création, avec les pièces jointes qui n'ont pas pu être envoyées
+// Confirmation après création, modification ou suppression,
+// avec les pièces jointes qui n'ont pas pu être envoyées
 function Notice({ notice, onClose }) {
-  const { titre, echecs } = notice;
+  const { titre, echecs, action = 'ajouté' } = notice;
   const avertissement = echecs.length > 0;
   return (
     <div
@@ -597,7 +623,7 @@ function Notice({ notice, onClose }) {
     >
       <Icon name={avertissement ? 'alert-triangle' : 'circle-check'} size={18} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">Le devoir « {titre} » a été ajouté.</p>
+        <p className="font-semibold">Le devoir « {titre} » a été {action}.</p>
         {avertissement && (
           <>
             <p className="mt-1">
@@ -617,7 +643,7 @@ function Notice({ notice, onClose }) {
 }
 
 // ── Un devoir de la liste prof ──────────────────────────────────────────────
-function CarteDevoir({ devoir, onSuivi }) {
+function CarteDevoir({ devoir, onSuivi, onModifier, onSupprimer }) {
   const echeance = lireDate(devoir.a_rendre_le);
   const donne = lireDate(devoir.donne_le);
   const nbFichiers = devoir.fichiers?.length ?? 0;
@@ -664,7 +690,13 @@ function CarteDevoir({ devoir, onSuivi }) {
 
       <ListePiecesJointes fichiers={devoir.fichiers} type="devoir" />
 
-      <div className="flex justify-end pt-1 border-t border-[#EEF1F7]">
+      <div className="flex flex-wrap justify-end gap-2 pt-1 border-t border-[#EEF1F7]">
+        <button type="button" onClick={onSupprimer} className={btnSecondaire} aria-label={`Supprimer le devoir « ${devoir.titre} »`}>
+          <Icon name="trash" size={15} /> Supprimer
+        </button>
+        <button type="button" onClick={onModifier} className={btnSecondaire} aria-label={`Modifier le devoir « ${devoir.titre} »`}>
+          <Icon name="pencil" size={15} /> Modifier
+        </button>
         <button type="button" onClick={onSuivi} className={btnSecondaire}>
           <Icon name="users" size={15} /> Suivi et correction
         </button>
@@ -909,16 +941,25 @@ function LigneSuiviEleve({ devoirId, eleve, enEdition, onEditer, onAnnuler, onEn
   );
 }
 
-// ── Formulaire « Ajouter un devoir » ────────────────────────────────────────
-function Formulaire({ classes, onCree, onClose }) {
-  const [classeId, setClasseId] = useState('');
-  const [matiereId, setMatiereId] = useState('');
-  const [type, setType] = useState('travail_a_faire');
-  const [titre, setTitre] = useState('');
-  const [description, setDescription] = useState('');
-  const [jour, setJour] = useState('');
-  const [heure, setHeure] = useState(HEURE_PAR_DEFAUT);
-  const [renduEnLigne, setRenduEnLigne] = useState(false);
+// ── Formulaire « Ajouter un devoir » ou « Modifier le devoir » ──────────────
+// Avec `devoir`, le formulaire modifie ce devoir : la classe et la matière restent fixes
+// (le back ne les modifie pas) et les pièces jointes ne se changent pas ici.
+function Formulaire({ classes, devoir = null, onCree, onModifie, onClose }) {
+  const edition = devoir !== null;
+  const echeanceInitiale = lireDate(devoir?.a_rendre_le);
+  const jourInitial = echeanceInitiale ? jourLocal(echeanceInitiale) : '';
+  const heureInitiale = echeanceInitiale
+    ? `${deuxChiffres(echeanceInitiale.getHours())}:${deuxChiffres(echeanceInitiale.getMinutes())}`
+    : HEURE_PAR_DEFAUT;
+
+  const [classeId, setClasseId] = useState(edition ? String(devoir.classe_id) : '');
+  const [matiereId, setMatiereId] = useState(edition ? String(devoir.matiere_id) : '');
+  const [type, setType] = useState(devoir?.type ?? 'travail_a_faire');
+  const [titre, setTitre] = useState(devoir?.titre ?? '');
+  const [description, setDescription] = useState(devoir?.description ?? '');
+  const [jour, setJour] = useState(jourInitial);
+  const [heure, setHeure] = useState(heureInitiale);
+  const [renduEnLigne, setRenduEnLigne] = useState(Boolean(devoir?.rendu_en_ligne));
   const [fichiers, setFichiers] = useState([]);
   const [erreurs, setErreurs] = useState({});
   const [erreurServeur, setErreurServeur] = useState('');
@@ -952,7 +993,10 @@ function Formulaire({ classes, onCree, onClose }) {
     if (description.trim().length > DESCRIPTION_MAX) errs.description = `La consigne ne doit pas dépasser ${DESCRIPTION_MAX} caractères.`;
     if (!jour) errs.echeance = "Indiquez la date d'échéance.";
     else if (!heure) errs.echeance = "Indiquez l'heure d'échéance.";
-    else if (new Date(`${jour}T${heure}`) < new Date()) errs.echeance = "L'échéance ne peut pas être dans le passé.";
+    else if (new Date(`${jour}T${heure}`) < new Date() && !(edition && jour === jourInitial && heure === heureInitiale)) {
+      // En modification, une échéance déjà passée peut rester telle quelle
+      errs.echeance = "L'échéance ne peut pas être dans le passé.";
+    }
     return errs;
   };
 
@@ -964,17 +1008,21 @@ function Formulaire({ classes, onCree, onClose }) {
     if (Object.values(errs).some(Boolean)) return;
 
     setEnvoi(true);
+    const champs = {
+      classe_id: Number(classeId),
+      matiere_id: Number(matiereId),
+      type,
+      titre: titre.trim(),
+      description: description.trim(),
+      a_rendre_le: `${jour}T${heure}`,
+      rendu_en_ligne: renduEnLigne,
+    };
     try {
-      const resultat = await creerDevoir({
-        classe_id: Number(classeId),
-        matiere_id: Number(matiereId),
-        type,
-        titre: titre.trim(),
-        description: description.trim(),
-        a_rendre_le: `${jour}T${heure}`,
-        rendu_en_ligne: renduEnLigne,
-      }, fichiers);
-      onCree(resultat); // ferme la modale
+      if (edition) {
+        onModifie(await modifierDevoir(devoir.id, champs)); // ferme la modale
+      } else {
+        onCree(await creerDevoir(champs, fichiers)); // ferme la modale
+      }
     } catch (err) {
       setErreurServeur(err.message || "Le devoir n'a pas pu être enregistré. Réessayez.");
       setEnvoi(false);
@@ -986,13 +1034,21 @@ function Formulaire({ classes, onCree, onClose }) {
   );
   const aria = (cle, id) => ({ 'aria-invalid': Boolean(erreurs[cle]), 'aria-describedby': erreurs[cle] ? `${id}-erreur` : undefined });
 
-  const pasDeClasse = !classes.error && classes.data !== undefined && listeClasses.length === 0;
+  const pasDeClasse = !edition && !classes.error && classes.data !== undefined && listeClasses.length === 0;
+  const titreModale = edition ? 'Modifier le devoir' : 'Ajouter un devoir';
 
   return (
-    <Modal onClose={onClose} className="max-w-xl rounded-2xl max-h-[90vh] overflow-y-auto" label="Ajouter un devoir">
+    <Modal onClose={onClose} className="max-w-xl rounded-2xl max-h-[90vh] overflow-y-auto" label={titreModale}>
       <form onSubmit={envoyer} noValidate className="p-6 flex flex-col gap-4">
-        <h2 className="text-xl font-bold text-[#001257]">Ajouter un devoir</h2>
+        <h2 className="text-xl font-bold text-[#001257]">{titreModale}</h2>
 
+        {edition ? (
+          <p className="rounded-lg bg-[#EEF1F7] px-3 py-2 text-xs text-[#1A1D2E]">
+            <span className="font-semibold text-[#001257]">{devoir.classe} · {devoir.matiere}</span>
+            {' '}: la classe et la matière d'un devoir ne se modifient pas.
+          </p>
+        ) : (
+        <>
         {classes.error && (
           <p role="alert" className="rounded-lg bg-[#FBE6E6] px-3 py-2 text-xs font-medium text-[#B23A3A]">
             Impossible de charger vos classes et vos matières. Fermez cette fenêtre puis réessayez.
@@ -1028,6 +1084,8 @@ function Formulaire({ classes, onCree, onClose }) {
             {erreurChamp('matiere', 'devoir-matiere')}
           </div>
         </div>
+        </>
+        )}
 
         <div>
           <label htmlFor="devoir-type" className={etiquette}>Type</label>
@@ -1080,14 +1138,16 @@ function Formulaire({ classes, onCree, onClose }) {
           <span>Les élèves rendent ce devoir en ligne</span>
         </label>
 
-        <SelecteurFichiers
-          id="devoir-fichiers"
-          label="Pièces jointes (facultatif)"
-          aide="PDF, Word, Excel, PowerPoint, images, zip… — 10 Mo maximum par fichier. Vous pouvez en ajouter plusieurs."
-          fichiers={fichiers}
-          onChange={setFichiers}
-          disabled={envoi}
-        />
+        {!edition && (
+          <SelecteurFichiers
+            id="devoir-fichiers"
+            label="Pièces jointes (facultatif)"
+            aide="PDF, Word, Excel, PowerPoint, images, zip… — 10 Mo maximum par fichier. Vous pouvez en ajouter plusieurs."
+            fichiers={fichiers}
+            onChange={setFichiers}
+            disabled={envoi}
+          />
+        )}
 
         {Object.values(erreurs).some(Boolean) && (
           <p role="alert" className="text-xs font-medium text-[#B23A3A]">Corrigez les champs signalés avant d'enregistrer.</p>
@@ -1098,11 +1158,51 @@ function Formulaire({ classes, onCree, onClose }) {
 
         <div className="flex justify-end gap-2 pt-4 border-t border-[#E1E5EE]">
           <button type="button" onClick={onClose} className={btnSecondaire}>Annuler</button>
-          <button type="submit" disabled={envoi || classes.data === undefined || pasDeClasse} className={btnPrincipal}>
-            {envoi ? 'Enregistrement…' : 'Ajouter le devoir'}
+          <button type="submit" disabled={envoi || (!edition && classes.data === undefined) || pasDeClasse} className={btnPrincipal}>
+            {envoi ? 'Enregistrement…' : edition ? 'Enregistrer' : 'Ajouter le devoir'}
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// ── Confirmation avant de supprimer un devoir ───────────────────────────────
+function ModalSuppression({ devoir, onSupprime, onClose }) {
+  const [erreur, setErreur] = useState('');
+  const [envoi, setEnvoi] = useState(false);
+  const nbRendus = Number(devoir.rendus ?? 0);
+
+  const supprimer = async () => {
+    setErreur('');
+    setEnvoi(true);
+    try {
+      await supprimerDevoir(devoir.id);
+      onSupprime(devoir); // ferme la modale
+    } catch (err) {
+      setErreur(err.message || "Le devoir n'a pas pu être supprimé. Réessayez.");
+      setEnvoi(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} className="max-w-md rounded-2xl" label="Supprimer le devoir">
+      <div className="p-6 flex flex-col gap-4">
+        <h2 className="text-xl font-bold text-[#001257]">Supprimer le devoir ?</h2>
+        <p className="text-sm text-[#1A1D2E] break-words">
+          Le devoir « {devoir.titre} » ({devoir.classe} · {devoir.matiere}) sera supprimé définitivement,
+          avec ses pièces jointes{nbRendus > 0 ? `, les ${pluriel(nbRendus, 'rendu')} des élèves et leurs corrections` : ''}.
+        </p>
+        {erreur && (
+          <p role="alert" className="rounded-lg bg-[#FBE6E6] px-3 py-2 text-xs font-medium text-[#B23A3A]">{erreur}</p>
+        )}
+        <div className="flex justify-end gap-2 pt-4 border-t border-[#E1E5EE]">
+          <button type="button" onClick={onClose} disabled={envoi} className={btnSecondaire}>Annuler</button>
+          <button type="button" onClick={supprimer} disabled={envoi} className={btnPrincipal}>
+            <Icon name="trash" size={15} /> {envoi ? 'Suppression…' : 'Supprimer'}
+          </button>
+        </div>
+      </div>
     </Modal>
   );
 }
