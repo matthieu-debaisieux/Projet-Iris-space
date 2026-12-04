@@ -23,14 +23,12 @@ export default function MentionsLegales() {
       <Section {...s('editeur')}>
         <p>Le site {INFOS.site} est édité par :</p>
         <Infos lignes={[
-          ['Raison sociale', editeur.raisonSociale],
-          ['Forme juridique', editeur.formeJuridique],
-          ['Siège social', editeur.adresse],
-          ['RCS', editeur.rcs],
-          ['SIRET', editeur.siret],
-          ['N° TVA intracommunautaire', editeur.tva],
+          ['Établissement', editeur.raisonSociale],
+          ['Adresse', editeur.adresse],
           ['Téléphone', editeur.telephone],
           ['E-mail', editeur.email],
+          ['Site web', editeur.site],
+          ['Réalisation', INFOS.realisation],
         ]} />
       </Section>
 

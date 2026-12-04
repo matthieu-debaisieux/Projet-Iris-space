@@ -1,18 +1,21 @@
 import { useState } from 'react';
+import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 import { envoyerContact } from '@/services/contact.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Page visiteur « Nous contacter » (maquette Figma).
-// TODO : remplacer les coordonnées et les liens ci-dessous par les vrais.
-// ─────────────────────────────────────────────────────────────────────────────
-const COORDONNEES = [
-  { service: 'Secrétariat', email: 'exemple.mail@mail.com', tel: '01 23 45 67 89' },
-  { service: 'Direction',   email: 'exemple.mail@gmail.com', tel: '01 23 45 67 89' },
-];
+// Page visiteur « Nous contacter ».
+const COORDONNEES = {
+  campus: 'Campus IRIS Nice',
+  adresse: '33 avenue Notre-Dame, 06000 Nice',
+  tel: '04 93 91 42 96',
+  email: 'nice@mediaschool.eu',
+  rgpdLabel: 'Données personnelles (RGPD)',
+  rgpdEmail: 'rgpd.ecoles@mediaschool.eu',
+};
 
 const LIENS_INFO = [
-  { label: 'Site IRIS Nice',    href: 'https://www.iris-nice.fr/' }, // TODO : vérifier l'URL
-  { label: 'Campus MédiaSchool', href: 'https://mediaschool.eu/' },
+  { label: 'Campus IRIS Nice', href: 'https://ecoleiris.fr/campus/nice' },
+  { label: 'Admissions IRIS', href: 'https://ecoleiris.fr/modalites-admission' },
+  { label: 'Groupe MediaSchool', href: 'https://mediaschool.eu/' },
 ];
 
 const card = 'bg-white rounded-2xl border border-[#E1E5EE] p-6 shadow-[0_1px_2px_rgba(0,18,87,0.04)]';
@@ -82,18 +85,39 @@ export default function Contact() {
           <div className="flex flex-col gap-6">
             <section className={card}>
               <h2 className={cardTitle}>Coordonnées</h2>
-              <ul className="flex flex-col gap-4">
-                {COORDONNEES.map(c => (
-                  <li key={c.service}>
-                    <p className="text-xs text-[#6B7185]">{c.service}</p>
-                    <p className="text-sm font-semibold text-[#1A1D2E] break-words">
-                      <a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a>
-                      {' · '}
-                      <a href={`tel:${c.tel.replace(/\s/g, '')}`} className="hover:underline">{c.tel}</a>
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <p className="text-xs text-[#6B7185]">{COORDONNEES.campus}</p>
+                  <ul className="mt-1.5 flex flex-col gap-2 text-sm font-semibold text-[#1A1D2E]">
+                    <li className="flex items-start gap-2">
+                      <i className="ti ti-map-pin text-[#001257] mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>{COORDONNEES.adresse}</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <i className="ti ti-phone text-[#001257] shrink-0" aria-hidden="true" />
+                      <a href={`tel:${COORDONNEES.tel.replace(/\s/g, '')}`} className="hover:underline">
+                        {COORDONNEES.tel}
+                      </a>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <i className="ti ti-mail text-[#001257] shrink-0" aria-hidden="true" />
+                      <a href={`mailto:${COORDONNEES.email}`} className="hover:underline break-words">
+                        {COORDONNEES.email}
+                      </a>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="border-t border-[#E1E5EE] pt-3">
+                  <p className="text-xs text-[#6B7185]">{COORDONNEES.rgpdLabel}</p>
+                  <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-[#1A1D2E] break-words">
+                    <i className="ti ti-shield-lock text-[#001257] shrink-0" aria-hidden="true" />
+                    <a href={`mailto:${COORDONNEES.rgpdEmail}`} className="hover:underline">
+                      {COORDONNEES.rgpdEmail}
+                    </a>
+                  </p>
+                </div>
+              </div>
             </section>
 
             <section className={card}>
