@@ -23,7 +23,7 @@ export function MobileMenu({
   onClose,
   links,
   panelBg = 'bg-[var(--color-secondaire)]',
-  linkClassName = 'text-white text-xl font-medium hover:translate-x-2 transition-transform duration-200',
+  linkClassName = 'text-[var(--color-principal)] text-xl font-semibold hover:translate-x-2 transition-transform duration-200',
   navClassName = 'flex flex-col gap-5',
 }) {
   useEscape(onClose, open);
@@ -42,7 +42,7 @@ export function MobileMenu({
           <button
             type="button"
             onClick={onClose}
-            className="text-white text-3xl font-bold leading-none hover:scale-125 transition-transform duration-200"
+            className="text-[var(--color-principal)] text-3xl font-bold leading-none hover:scale-125 transition-transform duration-200"
             aria-label="Fermer le menu"
           >
             →

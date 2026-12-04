@@ -81,6 +81,15 @@ function verifierDroitSurCompte(string $id): string
     return $role;
 }
 
+// Gestion des comptes (création, modification, activation, suppression, RGPD) : réservée au rôle dev,
+// comme le droit comptes_gerer. L'administration et la direction gardent la lecture de la liste.
+function exigerGestionComptes(): void
+{
+    if (($_SESSION['role'] ?? '') !== 'dev') {
+        throw new ApiException('Seul un compte dev peut gérer les comptes', 403);
+    }
+}
+
 $group->get('/classes', function (ServerRequestInterface $request, ResponseInterface $response) {
     $classes = db()->query(
         'SELECT c.id, c.nom, a.libelle AS annee_scolaire, ca.nom AS campus
@@ -123,6 +132,7 @@ $group->get('/utilisateurs/{id:' . UUID . '}', function (ServerRequestInterface 
 
 // Crée l'utilisateur et, selon le rôle, sa ligne dans eleve ou professeur
 $group->post('/utilisateurs', function (ServerRequestInterface $request, ResponseInterface $response) {
+    exigerGestionComptes();
     $data = corps($request);
     $champs = champsUtilisateur($data);
     $champs['role'] = choix($data, 'role', ROLES) ?? throw new ApiException('Le champ « role » est requis', 400);
@@ -165,6 +175,7 @@ $group->post('/utilisateurs', function (ServerRequestInterface $request, Respons
 // Le rôle ne se modifie pas (il faudrait déplacer les lignes eleve / professeur).
 // mot_de_passe facultatif : s'il est fourni, il remplace l'ancien.
 $group->put('/utilisateurs/{id:' . UUID . '}', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    exigerGestionComptes();
     verifierDroitSurCompte($args['id']);
 
     $data = corps($request);
@@ -203,6 +214,7 @@ $group->put('/utilisateurs/{id:' . UUID . '}', function (ServerRequestInterface 
 });
 
 $group->patch('/utilisateurs/{id:' . UUID . '}/actif', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    exigerGestionComptes();
     verifierDroitSurCompte($args['id']);
 
     $actif = booleen(corps($request), 'actif') ?? throw new ApiException('Le champ « actif » est requis', 400);
@@ -220,9 +232,7 @@ $group->patch('/utilisateurs/{id:' . UUID . '}/actif', function (ServerRequestIn
 });
 
 $group->delete('/utilisateurs/{id:' . UUID . '}', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
-    if (($_SESSION['role'] ?? '') !== 'dev') {
-        throw new ApiException('Seul un compte dev peut supprimer un compte', 403);
-    }
+    exigerGestionComptes();
     if ($args['id'] === moi()) {
         throw new ApiException('Vous ne pouvez pas supprimer votre propre compte', 400);
     }
@@ -333,6 +343,7 @@ $group->put('/professeurs/{id:' . UUID . '}/matieres', function (ServerRequestIn
 
 // Remplace le programme d'une classe : { "matieres": [{ "matiere_id": 1, "coefficient": 2 }] }
 $group->put('/classes/{id:[0-9]+}/matieres', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Classe');
     $matieres = corps($request)['matieres'] ?? null;
     if (!is_array($matieres)) {
         throw new ApiException('Le champ « matieres » doit être une liste', 400);
@@ -343,7 +354,7 @@ $group->put('/classes/{id:[0-9]+}/matieres', function (ServerRequestInterface $r
         if (!is_array($matiere)) {
             throw new ApiException('Chaque élément de « matieres » doit contenir matiere_id et coefficient', 400);
         }
-        $coefficient = nombre($matiere, 'coefficient') ?? 1.0;
+        $coefficient = round(nombre($matiere, 'coefficient') ?? 1.0, 2);
         if ($coefficient <= 0 || $coefficient >= 100) {
             throw new ApiException('Le coefficient doit être entre 0 et 100', 400);
         }

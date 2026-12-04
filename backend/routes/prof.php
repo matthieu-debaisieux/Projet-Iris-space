@@ -178,8 +178,8 @@ function champsDevoir(array $data): array
 // Champs modifiables d'une évaluation (création et modification)
 function champsEvaluation(array $data): array
 {
-    $coefficient = nombre($data, 'coefficient') ?? 1.0;
-    $bareme = nombre($data, 'bareme') ?? 20.0;
+    $coefficient = round(nombre($data, 'coefficient') ?? 1.0, 2);
+    $bareme = round(nombre($data, 'bareme') ?? 20.0, 2);
     if ($coefficient <= 0 || $coefficient >= 100) {
         throw new ApiException('Le coefficient doit être entre 0 et 100', 400);
     }
@@ -245,6 +245,7 @@ $group->get('/classes', function (ServerRequestInterface $request, ResponseInter
 });
 
 $group->get('/classes/{id:[0-9]+}/eleves', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Classe');
     verifierClasse((int) $args['id']);
 
     $stmt = db()->prepare(
@@ -264,7 +265,7 @@ $group->get('/classes/{id:[0-9]+}/eleves', function (ServerRequestInterface $req
 
 // ?classe_id= facultatif ; avec la consigne, les pièces jointes et le nombre d'élèves qui l'ont fait ou rendu
 $group->get('/devoirs', function (ServerRequestInterface $request, ResponseInterface $response) {
-    $classeId = entier($request->getQueryParams(), 'classe_id');
+    $classeId = idPositif($request->getQueryParams(), 'classe_id');
 
     $stmt = db()->prepare(
         "SELECT d.id, d.classe_id, c.nom AS classe, d.matiere_id, m.nom AS matiere, d.type, d.titre,
@@ -426,8 +427,8 @@ $group->post('/devoirs/{id:' . UUID . '}/fichiers', function (ServerRequestInter
 // ?classe_id=&matiere_id= facultatifs ; avec le nombre de notes saisies et la moyenne
 $group->get('/evaluations', function (ServerRequestInterface $request, ResponseInterface $response) {
     $query = $request->getQueryParams();
-    $classeId = entier($query, 'classe_id');
-    $matiereId = entier($query, 'matiere_id');
+    $classeId = idPositif($query, 'classe_id');
+    $matiereId = idPositif($query, 'matiere_id');
 
     $stmt = db()->prepare(
         'SELECT ev.id, ev.classe_id, c.nom AS classe, ev.matiere_id, m.nom AS matiere, ev.devoir_id,
@@ -548,6 +549,9 @@ $group->put('/evaluations/{id:' . UUID . '}/notes', function (ServerRequestInter
         }
         $absent = booleen($note, 'absent', false);
         $valeur = $absent ? null : nombre($note, 'valeur');
+        if ($valeur !== null) {
+            $valeur = round($valeur, 2);
+        }
         if ($valeur !== null && ($valeur < 0 || $valeur > $bareme)) {
             throw new ApiException("Une note doit être entre 0 et $bareme", 400);
         }
@@ -591,8 +595,8 @@ $group->put('/evaluations/{id:' . UUID . '}/notes', function (ServerRequestInter
 // ?classe_id=&matiere_id= facultatifs
 $group->get('/ressources', function (ServerRequestInterface $request, ResponseInterface $response) {
     $query = $request->getQueryParams();
-    $classeId = entier($query, 'classe_id');
-    $matiereId = entier($query, 'matiere_id');
+    $classeId = idPositif($query, 'classe_id');
+    $matiereId = idPositif($query, 'matiere_id');
 
     $stmt = db()->prepare(
         'SELECT r.id, r.classe_id, c.nom AS classe, r.matiere_id, m.nom AS matiere, r.cours_id,

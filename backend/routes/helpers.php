@@ -9,6 +9,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 // Motif d'un uuid dans une route : '/documents/{id:' . UUID . '}'
 const UUID = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}';
+const ID_MAX = 2147483647; // limite d'un int PostgreSQL
 
 // Fichiers envoyés : hors de public/, donc jamais servis directement par Apache
 const DOSSIER_FICHIERS = __DIR__ . '/../uploads';
@@ -214,6 +215,9 @@ function texte(array $data, string $cle, int $max, bool $requis = false): ?strin
     if (!is_string($data[$cle]) || !mb_check_encoding($data[$cle], 'UTF-8')) {
         throw new ApiException("Le champ « $cle » doit être du texte UTF-8", 400);
     }
+    if (str_contains($data[$cle], "\0")) {
+        throw new ApiException("Le champ « $cle » contient un caractère interdit", 400);
+    }
     $valeur = trim($data[$cle]);
     if (mb_strlen($valeur) > $max) {
         throw new ApiException("Le champ « $cle » dépasse $max caractères", 400);
@@ -230,8 +234,8 @@ function entier(array $data, string $cle, bool $requis = false): ?int
         return null;
     }
     $valeur = filter_var($data[$cle], FILTER_VALIDATE_INT);
-    if ($valeur === false || is_bool($data[$cle])) {
-        throw new ApiException("Le champ « $cle » doit être un nombre entier", 400);
+    if ($valeur === false || is_bool($data[$cle]) || $valeur < -2147483648 || $valeur > ID_MAX) {
+        throw new ApiException("Le champ « $cle » doit être un nombre entier entre -2147483648 et 2147483647", 400);
     }
     return $valeur;
 }
@@ -287,9 +291,12 @@ function dateJour(array $data, string $cle, bool $requis = false): ?string
         }
         return null;
     }
+    $annee = is_string($data[$cle]) && preg_match('/^(\d{4})-/', $data[$cle], $correspondance)
+        ? (int) $correspondance[1]
+        : 0;
     $date = is_string($data[$cle]) ? DateTimeImmutable::createFromFormat('!Y-m-d', $data[$cle]) : false;
-    if (!$date || $date->format('Y-m-d') !== $data[$cle]) {
-        throw new ApiException("Le champ « $cle » doit être une date AAAA-MM-JJ", 400);
+    if ($annee < 1900 || $annee > 2100 || !$date || $date->format('Y-m-d') !== $data[$cle]) {
+        throw new ApiException("Le champ « $cle » doit être une date valide entre 1900 et 2100", 400);
     }
     return $data[$cle];
 }
@@ -304,12 +311,13 @@ function dateHeure(array $data, string $cle, bool $requis = false): ?string
         return null;
     }
     try {
-        if (!is_string($data[$cle]) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $data[$cle])) {
+        if (!is_string($data[$cle]) || !preg_match('/^(\d{4})-\d{2}-\d{2}T\d{2}:\d{2}/', $data[$cle], $correspondance)
+            || (int) $correspondance[1] < 1900 || (int) $correspondance[1] > 2100) {
             throw new Exception();
         }
         return (new DateTimeImmutable($data[$cle]))->format(DATE_ATOM);
     } catch (Exception) {
-        throw new ApiException("Le champ « $cle » doit être une date et heure ISO (AAAA-MM-JJTHH:MM)", 400);
+        throw new ApiException("Le champ « $cle » doit être une date et heure ISO valide entre 1900 et 2100", 400);
     }
 }
 
@@ -328,11 +336,34 @@ function choix(array $data, string $cle, array $valeurs, ?string $defaut = null)
 function tableauEntiers(array $valeurs, string $cle): string
 {
     foreach ($valeurs as $valeur) {
-        if (filter_var($valeur, FILTER_VALIDATE_INT) === false || is_bool($valeur)) {
+        $entier = filter_var($valeur, FILTER_VALIDATE_INT);
+        if ($entier === false || is_bool($valeur) || $entier < -2147483648 || $entier > ID_MAX) {
             throw new ApiException("Le champ « $cle » doit être une liste d'entiers", 400);
         }
     }
     return '{' . implode(',', array_map('intval', $valeurs)) . '}';
+}
+
+// Identifiant de route numérique, avec une erreur introuvable avant toute requête SQL hors int4.
+function idRoute(string $valeur, string $ressource): int
+{
+    $normalise = ltrim($valeur, '0');
+    if ($normalise === '' || !ctype_digit($valeur)
+        || strlen($normalise) > strlen((string) ID_MAX)
+        || (strlen($normalise) === strlen((string) ID_MAX) && strcmp($normalise, (string) ID_MAX) > 0)) {
+        throw new ApiException("$ressource introuvable", 404);
+    }
+    return (int) $normalise;
+}
+
+// Identifiant numérique positif (classe, matière, salle, campus), utilisé en corps et query.
+function idPositif(array $data, string $cle, bool $requis = false): ?int
+{
+    $id = entier($data, $cle, $requis);
+    if ($id !== null && $id < 1) {
+        throw new ApiException("Le champ « $cle » n'est pas un identifiant valide", 400);
+    }
+    return $id;
 }
 
 // ?limit=N (1 à 100), null si absent
@@ -369,6 +400,9 @@ function motDePasse(array $data, string $cle): string
     }
     if (strlen($valeur) > 72) {
         throw new ApiException('Le mot de passe est trop long (72 octets maximum)', 400);
+    }
+    if (str_contains($valeur, "\0")) {
+        throw new ApiException("Le champ « $cle » contient un caractère interdit", 400);
     }
     return $valeur;
 }

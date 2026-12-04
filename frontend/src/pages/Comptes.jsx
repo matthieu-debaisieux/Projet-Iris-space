@@ -3,12 +3,14 @@ import DataState from '@/components/ui/DataState.jsx';
 import Modal from '@/components/ui/Modal.jsx';
 import { useAuth } from '@/context/AuthContext.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
-import { USE_MOCKS, messageLisible } from '@/services/api.js';
+import { USE_MOCKS, messageLisible, telechargerJson } from '@/services/api.js';
 import {
   ROLES_COMPTE,
   ROLE_COMPTE_BY_VALUE,
   createUtilisateur,
   deleteUtilisateur,
+  effacerDonneesUtilisateur,
+  exporterDonneesUtilisateur,
   getClasses,
   getUtilisateurs,
   setUtilisateurActif,
@@ -472,6 +474,76 @@ function ConfirmDeleteModal({ target, onDeleted, onClose }) {
   );
 }
 
+function ConfirmRgpdEraseModal({ target, onErased, onClose }) {
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const identifiantValide = confirmation.trim() === target.identifiant;
+
+  async function confirm(e) {
+    e.preventDefault();
+    if (!identifiantValide || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      await effacerDonneesUtilisateur(target.id);
+      onErased(target);
+    } catch (err) {
+      setError(texteErreur(err, "Impossible d'effacer les données de ce compte."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal onClose={() => { if (!busy) onClose(); }} className="max-w-md rounded-2xl p-6" label="Effacer les données (RGPD)">
+      <form onSubmit={confirm}>
+        <h3 className="text-lg font-bold text-[var(--color-principal)] mb-2">Effacer les données (RGPD)</h3>
+        <p className="text-sm text-gray-700 mb-2">
+          Vous allez effacer les données personnelles de{' '}
+          <strong>{[target.prenom, target.nom].filter(Boolean).join(' ') || target.identifiant}</strong> (<code>{target.identifiant}</code>).
+        </p>
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-900 mb-4">
+          <strong>Action irréversible :</strong> les données personnelles du compte (notes, absences, devoirs, documents,
+          notifications, journal de connexion…) seront définitivement supprimées. Le compte sera{' '}
+          <strong>anonymisé et désactivé</strong> et ne pourra plus se connecter.
+        </div>
+
+        <ChampFormulaire id="rgpd-confirm-identifiant" label={`Tapez « ${target.identifiant} » pour confirmer`} required>
+          <input
+            id="rgpd-confirm-identifiant"
+            type="text"
+            value={confirmation}
+            onChange={e => setConfirmation(e.target.value)}
+            placeholder={target.identifiant}
+            autoComplete="off"
+            disabled={busy}
+            className={inputClass}
+          />
+        </ChampFormulaire>
+
+        {error && (
+          <div role="alert" className="mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
+            {error}
+          </div>
+        )}
+
+        <div className="modal-action mt-4">
+          <button type="button" onClick={onClose} disabled={busy} className="btn btn-ghost">Annuler</button>
+          <button
+            type="submit"
+            disabled={busy || !identifiantValide}
+            className="btn bg-[#B23A3A] hover:bg-[#B23A3A]/90 text-white border-0 disabled:opacity-50"
+          >
+            {busy ? 'Effacement…' : 'Effacer les données'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function Comptes() {
   const { user } = useAuth();
   const utilisateursState = useAsync(() => getUtilisateurs());
@@ -487,6 +559,7 @@ export default function Comptes() {
   const [feedback, setFeedback] = useState('');
   const [actionError, setActionError] = useState('');
   const [togglingId, setTogglingId] = useState(null);
+  const [exportingId, setExportingId] = useState(null);
 
   const stats = useMemo(() => {
     const counts = { total: utilisateurs.length, actifs: 0, eleve: 0, professeur: 0, staff: 0, dev: 0 };
@@ -550,6 +623,27 @@ export default function Comptes() {
     setModal(null);
     setActionError('');
     setFeedback(`Compte ${target.identifiant} supprimé.`);
+  }
+
+  async function handleExportRgpd(target) {
+    setActionError('');
+    setExportingId(target.id);
+    try {
+      const data = await exporterDonneesUtilisateur(target.id);
+      telechargerJson(data, `export-${target.identifiant}.json`);
+      setFeedback(`Données du compte ${target.identifiant} exportées.`);
+    } catch (err) {
+      setActionError(texteErreur(err, "Impossible d'exporter les données de ce compte."));
+    } finally {
+      setExportingId(null);
+    }
+  }
+
+  function handleRgpdErased(target) {
+    setModal(null);
+    setActionError('');
+    utilisateursState.reload();
+    setFeedback(`Les données du compte ${target.identifiant} ont été effacées (RGPD) ; le compte est anonymisé et désactivé.`);
   }
 
   return (
@@ -667,6 +761,7 @@ export default function Comptes() {
                     {filtres.map(u => {
                       const estMoi = u.id === user?.id || u.identifiant === user?.identifiant;
                       const estActif = u.actif !== false;
+                      const estAnonyme = Boolean(u.email?.toLowerCase().endsWith('@anonyme.invalid'));
                       return (
                         <tr key={u.id} className="hover:bg-gray-50 border-b border-gray-100">
                           <td>
@@ -727,6 +822,27 @@ export default function Comptes() {
                               </button>
                               <button
                                 type="button"
+                                disabled={exportingId === u.id}
+                                onClick={() => handleExportRgpd(u)}
+                                className="btn btn-xs btn-ghost text-[var(--color-principal)] disabled:opacity-40"
+                              >
+                                {exportingId === u.id ? 'Export…' : 'Exporter les données'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={estMoi || estAnonyme}
+                                onClick={() => setModal({ type: 'rgpd-erase', user: u })}
+                                title={
+                                  estMoi
+                                    ? 'Impossible d’effacer les données de votre propre compte'
+                                    : (estAnonyme ? 'Les données de ce compte ont déjà été effacées' : undefined)
+                                }
+                                className="btn btn-xs btn-ghost text-[#B23A3A] disabled:opacity-40"
+                              >
+                                Effacer les données (RGPD)
+                              </button>
+                              <button
+                                type="button"
                                 disabled={estMoi}
                                 onClick={() => setModal({ type: 'delete', user: u })}
                                 title={estMoi ? 'Impossible de supprimer votre propre compte' : undefined}
@@ -761,6 +877,14 @@ export default function Comptes() {
           target={modal.user}
           onClose={() => setModal(null)}
           onDeleted={handleDeleted}
+        />
+      )}
+
+      {modal?.type === 'rgpd-erase' && (
+        <ConfirmRgpdEraseModal
+          target={modal.user}
+          onClose={() => setModal(null)}
+          onErased={handleRgpdErased}
         />
       )}
     </>
