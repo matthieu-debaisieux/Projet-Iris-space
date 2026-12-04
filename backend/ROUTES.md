@@ -439,7 +439,7 @@ Toutes les pages front sont encore vides, sauf Messages. Comportement des routes
 
 | Méthode | Route | Sert à | P |
 |---|---|---|---|
-| POST | `/api/contact` | Formulaire de contact : le lien « Contact » du menu visiteur ne mène encore nulle part, alors que la table `demande_contact` est prête | P2 |
+| POST | `/api/contact` | Formulaire de la page Contact (visiteur, sans connexion) : enregistre la demande dans `demande_contact`, lue par l'administration avec `GET /api/admin/contacts` (`ACT-05`) | P2 |
 
 Les actualités publiques sont dans la section Actualités.
 
@@ -554,14 +554,17 @@ Le compte est **anonymisé** et non effacé : plusieurs tables le référencent 
 | `demande_contact` | Supprimées si l'e-mail du formulaire est celui du compte ; celles qu'il a traitées sont conservées |
 | `absence.saisi_par`, `document.depose_par`, `conversation.created_by`, `demande_contact.traitee_par` | Référence conservée vers le compte anonyme |
 
-## Bonus (P3)
+## Routes complémentaires (fait)
 
-Ces routes ne sont pas nécessaires pour que le site tourne :
+Routes codées en plus du socle. La correction d'un devoir (`PATCH /api/prof/devoirs/{id}/eleves/{eleveId}`) est dans la section Professeur.
 
-- **Élève :** `GET /api/eleve/moyennes` (la vue `v_moyenne_matiere` est déjà prête)
-- **Prof :** `PATCH /api/prof/devoirs/{id}/eleves/{eleveId}` pour corriger un devoir (note, appréciation)
-- **Textes publics** (« À propos », mentions légales) : `GET /api/pages/{slug}`, `PUT /api/admin/pages/{slug}` (table `page_publique`)
-- **Demandes de contact côté admin :** `GET /api/admin/contacts`, `PATCH /api/admin/contacts/{id}`
+| Méthode | Route | Droits | Sert à | P |
+|---|---|---|---|---|
+| GET | `/api/eleve/moyennes` | élève | Moyennes de l'élève connecté, par matière, et moyenne générale pondérée (page Notes, `services/notes.js`). Réponse : `{ moyennes: [{ matiere_id, matiere, coefficient, moyenne_sur_20 }], moyenne_generale }` ; une matière hors du programme actuel de la classe compte avec le coefficient 1, `moyenne_generale` vaut `null` sans note | P2 |
+| GET | `/api/pages/{slug}` | sans connexion | Texte d'une page publique (« À propos », mentions légales…), table `page_publique`. Réponse : `{ page: { slug, titre, contenu, image_url, updated_at } }`, 404 si le slug n'existe pas. Pas encore utilisée par le front | P3 |
+| PUT | `/api/admin/pages/{slug}` | administrateur, direction, dev | Créer ou remplacer une page publique. Corps : `{ titre, contenu?, image_url? }` (`titre` 200 caractères, obligatoire). Réponse : `{ page }`. Pas encore utilisée par le front | P3 |
+| GET | `/api/admin/contacts?traitee=&limit=&offset=` | administrateur, direction, dev | Demandes du formulaire Contact, les plus récentes d'abord (`limit` 50 par défaut). Réponse : `{ contacts: [{ id, nom, prenom, email, telephone, sujet, message, traitee, traitee_par, traitee_par_nom, created_at }], total }`. Pas encore d'écran dans le front | P3 |
+| PATCH | `/api/admin/contacts/{id}` | administrateur, direction, dev | Marquer une demande comme traitée (`{ "traitee": true }`, garde qui l'a traitée) ou la rouvrir (`false`). Réponse : `{ contact }`, 404 si elle n'existe pas | P3 |
 
 Les pages MediaSchool n'ont aucune table en base : leur contenu reste statique tant qu'on n'en crée pas.
 
@@ -573,37 +576,28 @@ Table issue de l'ancien README du front : les appels de gauche doivent tous êtr
 |---|---|---|---|
 | `POST /api/auth/login` | `auth.login` | `POST /api/auth/login` (`{ identifiant, mot_de_passe }` → `{ user }` avec `droits`) | Fait (`SOC-02`, `SOC-03`) |
 | `POST /api/auth/logout` | `auth.logout` | `POST /api/auth/logout` | Fait (`SOC-03`) |
-| `GET /api/actualites[?statut=Publié]` | `actualites.get…` | `GET /api/actualites/publiques` (visiteur) · `GET /api/actualites?limit=` (connecté) · `GET /api/admin/actualites` (gestion) | À faire (`ACT-01`, `ACT-03`) |
-| `POST /api/actualites` | `createActualite` | `POST /api/admin/actualites` | À faire (`ACT-01`, `ACT-03`) |
-| `PUT /api/actualites/:id` | `updateActualite` | `PUT /api/admin/actualites/{id}` | À faire (`ACT-01`, `ACT-03`) |
-| `DELETE /api/actualites/:id` | `deleteActualite` | `DELETE /api/admin/actualites/{id}` | À faire (`ACT-01`, `ACT-03`) |
+| `GET /api/actualites[?statut=Publié]` | `actualites.get…` | `GET /api/actualites/publiques` (visiteur) · `GET /api/actualites?limit=` (connecté, `brouillons=true` pour la gestion) | Fait (`ACT-01`, `ACT-03`) |
+| `POST /api/actualites` | `createActualite` | `POST /api/actualites` | Fait (`ACT-01`, `ACT-03`) |
+| `PUT /api/actualites/:id` | `updateActualite` | `PUT /api/actualites/{id}` | Fait (`ACT-01`, `ACT-03`) |
+| `DELETE /api/actualites/:id` | `deleteActualite` | `DELETE /api/actualites/{id}` | Fait (`ACT-01`, `ACT-03`) |
 | `GET /api/absences?date=today` | `getAbsences` | `GET /api/admin/absences?date=` (admin) · `GET /api/eleve/absences` (élève) | Fait (`VSC-01`) / élève fait |
 | `GET /api/planning` | `getPlanning` | `GET /api/admin/cours?classe_id=&du=&au=` · `GET /api/eleve/emploi-du-temps?du=&au=` · `GET /api/prof/emploi-du-temps?du=&au=` | Fait (`EDT-01`, `EDT-02`) ; élève/prof faits |
 | `GET /api/planning/aujourdhui` | `getCoursDuJour` | `GET /api/admin/cours?du=&au=` (date du jour) | Fait (`EDT-01`, `ACC-02`) |
 | `GET /api/espaces` | `getEspaces` | `GET /api/admin/espaces` (gestion) · `GET /api/eleve/documents` (élève) | Fait (`DOC-02`, `DOC-04`) |
 | `GET /api/conversations` | `getConversations` | `GET /api/conversations` | Fait (`MSG-01`, `MSG-03`) |
 | `POST /api/conversations/:id/messages` | `sendMessage` | `POST /api/conversations/{id}/messages` | Fait (`MSG-01`, `MSG-03`) |
-| `GET /api/eleve/emploi-du-temps?date=` | `getEmploiDuJour` | `GET /api/eleve/emploi-du-temps?du=&au=` · `GET /api/prof/emploi-du-temps?du=&au=` | Back fait ; front à brancher (`EDT-03`) |
-| `GET /api/eleve/raccourcis` | `getRaccourcis` | Supprimée : remplacée par `/api/eleve/devoirs`, `/api/eleve/ressources`, `/api/eleve/notes` | À faire (`ACC-01`) |
+| `GET /api/eleve/emploi-du-temps?date=` | `getEmploiDuJour` | `GET /api/eleve/emploi-du-temps?du=&au=` · `GET /api/prof/emploi-du-temps?du=&au=` | Fait (`EDT-03`) |
+| `GET /api/eleve/raccourcis` | `getRaccourcis` | Supprimée : remplacée par `/api/eleve/devoirs`, `/api/eleve/ressources`, `/api/eleve/notes` | Fait (`ACC-01`) |
 | `GET /api/eleve/notes` | `getNotes` | `GET /api/eleve/notes` et `GET /api/eleve/moyennes` | Fait (`NOT-01`, `NOT-02` pour la saisie par le prof) |
 | `GET /api/eleve/profil` | `getProfil` | `GET /api/profil` (tous rôles) · `GET /api/eleve/profil` (élève) | Fait (`CPT-07`) |
 
-## Hors routes, mais bloquant
+## Écarts entre les pages et le schéma (tranchés)
 
-1. **La base est vide.** [init_database.sql](database/init_database.sql) ne crée aucun compte, donc le login répond toujours 401 tant que le jeu de démo (`SOC-01`, `seed_demo.sql`) n'est pas en place avec :
-   - des comptes de test admin, prof et élève (hash avec `password_hash`) ;
-   - une année scolaire courante et un campus ;
-   - des classes et des matières ;
-   - les liens prof ↔ matière et classe ↔ matière.
-2. **Services front restant à brancher.** Les services `planning`, `absences`, `eleve` et `devoirs` doivent encore être alignés sur les routes ci-dessus (lots `ACC`, `ACT`, `EDT`, `DEV`, `NOT`).
-3. **Écarts entre les pages et le schéma**, à trancher avant d'écrire les routes concernées :
-   - **Actualités :** tranché par la décision D9, à valider par Matthieu (voir la section Actualités). Le statut « Archivé » disparaît de la bêta : un article est un brouillon ou publié. L'auteur est le compte connecté (`auteur_id`), plus un texte libre.
-   - **Absences :**
-     - pas de statut « En attente », car `justifie` est un booléen ;
-     - pas de table pour le « contact responsable » (le parent) ;
-     - pas d'heures de début et de fin, seulement `cours_id` et `duree_heures`.
-   - **Emploi du temps :**
-     - la matière et l'intervenant doivent devenir des menus, car la base attend des id ;
-     - créer une classe exige une année scolaire et un campus, et créer une salle exige un campus ;
-     - le « Enregistrer quand même ? » en cas de chevauchement ne pourra plus marcher, car la base refuse ces cours (contraintes `EXCLUDE`, erreur `23P01`). Il faudra renvoyer un code 409 au lieu d'une erreur 500.
-   - **Profil :** il n'y a pas de colonne « civilité ».
+Ces écarts bloquaient l'intégration au début du projet. Ils sont réglés :
+
+- **Données de démo :** `seed_demo.sql` crée les comptes de test, l'année scolaire, le campus, les classes, les matières et les liens prof ↔ matière et classe ↔ matière (`SOC-01`). `reset_dev.sql` remet la base à zéro en dev.
+- **Services front :** tous les services sont branchés sur les routes ci-dessus (lots `ACC`, `ACT`, `EDT`, `DEV`, `NOT`).
+- **Actualités :** décision D9 (voir la section Actualités) : un article est un brouillon ou publié, et l'auteur est le compte connecté.
+- **Absences :** le statut « en attente » est déduit d'un justificatif envoyé et pas encore validé (voir la section Élève). Limites qui restent : pas de table pour le « contact responsable » (le parent), et pas d'heures de début et de fin, seulement `cours_id` et `duree_heures`.
+- **Emploi du temps :** la matière et l'intervenant sont des menus (id) ; créer une classe demande une année scolaire et un campus, créer une salle un campus ; un chevauchement est refusé par la base (contraintes `EXCLUDE`, erreur `23P01`) et l'API répond 409 (`EDT-01`, `EDT-02`).
+- **Profil :** il n'y a pas de colonne « civilité ».
