@@ -5,9 +5,9 @@ import Modal from '@/components/ui/Modal.jsx';
 import { useAuth } from '@/context/AuthContext.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useProfilPhoto } from '@/hooks/useProfilPhoto.js';
-import { USE_MOCKS } from '@/services/api.js';
+import { USE_MOCKS, messageLisible, telechargerJson } from '@/services/api.js';
 import { updateProfil } from '@/services/eleve.js';
-import { getExportDonneesUrl, getMonProfil } from '@/services/profil.js';
+import { exporterMesDonnees, getMonProfil } from '@/services/profil.js';
 import {
   changerMotDePasse,
   confirmerDoubleAuthentification,
@@ -289,7 +289,7 @@ export default function Profil() {
                     />
                   )}
 
-                  <MesDonnees profil={p} />
+                  <MesDonnees user={user} />
                 </div>
               </div>
             );
@@ -549,18 +549,22 @@ function SecuriteMotDePasse() {
 
 // ── Mes données personnelles (RGPD, SEC-04) ─────────────────────────────────
 // Droit d'accès : l'utilisateur télécharge toutes ses données dans un fichier JSON.
-// En mode mocks, le fichier contient seulement le profil affiché.
-function MesDonnees({ profil }) {
-  function telechargerMock() {
-    const fichier = new Blob([JSON.stringify({ profil }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(fichier);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'mes-donnees-iris-space.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+function MesDonnees({ user }) {
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+
+  async function telecharger() {
+    if (enCours) return;
+    setErreur('');
+    setEnCours(true);
+    try {
+      const data = await exporterMesDonnees(user);
+      telechargerJson(data, 'export-mes-donnees.json');
+    } catch (err) {
+      setErreur(messageLisible(err) || (USE_MOCKS ? err?.message : '') || 'Impossible de télécharger vos données.');
+    } finally {
+      setEnCours(false);
+    }
   }
 
   return (
@@ -571,12 +575,11 @@ function MesDonnees({ profil }) {
         corriger ou supprimer, adressez-vous à l'administration. Voir la{' '}
         <Link to="/politique-de-confidentialite" className="font-semibold text-[#001257] underline">politique de confidentialité</Link>.
       </p>
+      {erreur && <p role="alert" className="mb-4 text-xs font-medium text-[#B23A3A]">{erreur}</p>}
       <div className="flex justify-end">
-        {USE_MOCKS ? (
-          <button type="button" onClick={telechargerMock} className={btnSecondaire}>Télécharger mes données</button>
-        ) : (
-          <a href={getExportDonneesUrl()} download className={btnSecondaire}>Télécharger mes données</a>
-        )}
+        <button type="button" onClick={telecharger} disabled={enCours} className={`${btnSecondaire} disabled:opacity-60`}>
+          {enCours ? 'Téléchargement…' : 'Télécharger mes données'}
+        </button>
       </div>
     </section>
   );

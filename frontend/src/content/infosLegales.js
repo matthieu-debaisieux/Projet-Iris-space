@@ -5,17 +5,17 @@
 // ─────────────────────────────────────────────────────────────────────────────
 export const INFOS = {
   site: 'Iris Space',
+  // Site réalisé dans le cadre d'un projet de classe : l'éditeur est le campus IRIS Nice, sans
+  // société propre (pas de RCS, SIRET ni TVA à afficher). Source : https://ecoleiris.fr/campus/nice
   editeur: {
-    raisonSociale: null,      // ex : nom de la société qui exploite l'école
-    formeJuridique: null,     // ex : SAS au capital de … €
-    adresse: null,
-    rcs: null,                // ex : RCS Nice 123 456 789
-    siret: null,
-    tva: null,                // n° de TVA intracommunautaire
-    telephone: null,
-    email: null,
+    raisonSociale: 'École IRIS, campus de Nice (groupe MediaSchool)',
+    adresse: '33 avenue Notre-Dame, 06000 Nice',
+    telephone: '04 93 91 42 96',
+    email: 'nice@mediaschool.eu',
+    site: 'https://ecoleiris.fr/campus/nice',
   },
-  directeurPublication: null, // nom et fonction
+  directeurPublication: 'Franck Kerfourn, directeur du campus IRIS Nice',
+  realisation: 'Les étudiants en BTS SIO du campus IRIS Nice, dans le cadre du projet de classe Iris Space',
   hebergeur: {
     nom: null,
     adresse: null,
@@ -23,7 +23,8 @@ export const INFOS = {
     site: null,
     localisation: null,       // pays où sont stockées les données, ex : France
   },
-  contactDonnees: null,       // e-mail du référent / DPO pour les demandes RGPD
+  // Service RGPD du groupe MediaSchool (https://ecoleiris.fr/mentions-legales)
+  contactDonnees: 'rgpd.ecoles@mediaschool.eu',
   // Adresse du règlement intérieur : lien externe, ou PDF déposé dans
   // frontend/public/ (ex : '/reglement-interieur.pdf' pour public/reglement-interieur.pdf)
   reglementInterieur: 'https://mediaschool.me/reglement/',
@@ -39,7 +40,7 @@ export const INFOS = {
 
 // Date de dernière mise à jour de chaque page
 export const MISES_A_JOUR = {
-  mentions: '13 novembre 2026',
-  confidentialite: '27 novembre 2026',
+  mentions: '4 décembre 2026',
+  confidentialite: '4 décembre 2026',
   cgu: '13 novembre 2026',
 };

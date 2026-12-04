@@ -9,18 +9,6 @@ use Psr\Http\Message\ServerRequestInterface;
 // et cours. GET /classes (liste) et POST /matieres (création) sont dans utilisateurs.php.
 // Un cours est un créneau daté (debut / fin en heure de Paris), pas une semaine type.
 
-const ID_MAX = 2147483647; // limite d'un int PostgreSQL
-
-// Identifiant numérique (classe, matière, salle, campus) : entier entre 1 et ID_MAX
-function idPositif(array $data, string $cle, bool $requis = false): ?int
-{
-    $id = entier($data, $cle, $requis);
-    if ($id !== null && ($id < 1 || $id > ID_MAX)) {
-        throw new ApiException("Le champ « $cle » n'est pas un identifiant valide", 400);
-    }
-    return $id;
-}
-
 // Année de la nouvelle classe quand on n'en précise pas : l'année courante
 function anneeCourante(): int
 {

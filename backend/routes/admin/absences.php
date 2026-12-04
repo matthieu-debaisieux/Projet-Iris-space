@@ -152,6 +152,9 @@ $group->post('/absences', function (ServerRequestInterface $request, ResponseInt
     $coursId  = uuid($data, 'cours_id');
     $jour     = dateJour($data, 'date_absence');
     $duree    = nombre($data, 'duree_heures');
+    if ($duree !== null) {
+        $duree = round($duree, 2);
+    }
     $minutes  = entier($data, 'minutes_retard');
     $libelle  = texte($data, 'libelle', 200);
     $motif    = texte($data, 'motif', 2000);

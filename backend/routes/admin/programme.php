@@ -79,6 +79,7 @@ $group->get('/programme/classes', function (ServerRequestInterface $request, Res
 // « Voir la classe » : élèves actifs d'une classe, quelle qu'elle soit (l'administration voit tout).
 // Pas d'e-mail, de téléphone ni d'adresse : la liste sert à reconnaître les élèves, pas à les contacter.
 $group->get('/classes/{id:[0-9]{1,9}}/eleves', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Classe');
     $stmt = db()->prepare(
         'SELECT c.id, c.nom, a.libelle AS annee_scolaire, ca.nom AS campus
          FROM classe c
