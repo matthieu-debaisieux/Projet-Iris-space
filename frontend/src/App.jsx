@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import RequireDroit from '@/routes/RequireDroit.jsx';
 import { NAV_LINKS } from '@/routes/navigation.js';
 import Layout from '@/Layout.jsx';
@@ -15,6 +15,7 @@ import Contact from '@/pages/Contact.jsx';
 import MentionsLegales from '@/pages/MentionsLegales.jsx';
 import PolitiqueConfidentialite from '@/pages/PolitiqueConfidentialite.jsx';
 import CGU from '@/pages/CGU.jsx';
+import PageIntrouvable from '@/pages/PageIntrouvable.jsx';
 
 import MediaschoolAccueil from '@/pages/mediaschool/Accueil.jsx';
 import Plages from '@/pages/mediaschool/Plages.jsx';
@@ -48,6 +49,8 @@ export default function App() {
           <Route path="/messages" element={<RequireDroit droit="messagerie"><Messages /></RequireDroit>} />
           <Route path="/profil" element={<Profil />} />
         </Route>
+
+        <Route path="*" element={<PageIntrouvable />} />
       </Route>
 
       {/* Mini-site MediaSchool (public) */}
@@ -56,8 +59,6 @@ export default function App() {
         <Route path="plages" element={<Plages />} />
         <Route path="events" element={<Events />} />
       </Route>
-
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

@@ -24,7 +24,7 @@ services:
       # ci-dessus le cache, et vendor/ n'est plus dans Git (INT-06).
       - /var/www/html/vendor
     environment:
-      APP_ENV: ${APP_ENV:-dev}
+      APP_ENV: ${APP_ENV:-production}
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: iris_space

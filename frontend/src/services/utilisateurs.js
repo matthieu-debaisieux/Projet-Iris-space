@@ -1,5 +1,5 @@
 import { api, USE_MOCKS } from './api.js';
-import { LS_UTILISATEURS, loadJSON, saveJSON } from './storage.js';
+import { LS_SESSION, LS_UTILISATEURS, loadJSON, saveJSON } from './storage.js';
 import { CLASSES_MOCK, UTILISATEURS_MOCK } from '@/mocks/utilisateurs.js';
 
 export const ROLES_COMPTE = [
@@ -177,4 +177,95 @@ export async function deleteUtilisateur(id) {
     throw new Error('Utilisateur introuvable');
   }
   saveJSON(LS_UTILISATEURS, all.filter(u => u.id !== id));
+}
+
+export async function exporterDonneesUtilisateur(id) {
+  if (!USE_MOCKS) {
+    return api.get(`/admin/utilisateurs/${encodeURIComponent(id)}/export`);
+  }
+
+  const target = lireMocks().find(u => u.id === id);
+  if (!target) {
+    throw new Error('Utilisateur introuvable');
+  }
+
+  return {
+    genere_le: new Date().toISOString(),
+    utilisateur: publicUtilisateur(target),
+    eleve: target.role === 'eleve'
+      ? {
+          numero_etudiant: target.numero_etudiant ?? null,
+          classe: target.classe ?? null,
+          notes: [],
+          devoirs: [],
+          fichiers_rendus: [],
+          absences: [],
+        }
+      : null,
+    professeur: target.role === 'professeur'
+      ? {
+          matieres: [],
+          cours: [],
+          devoirs_donnes: [],
+          evaluations: [],
+          ressources: [],
+        }
+      : null,
+  };
+}
+
+export async function effacerDonneesUtilisateur(id) {
+  if (!USE_MOCKS) {
+    return api.delete(`/admin/utilisateurs/${encodeURIComponent(id)}/donnees`);
+  }
+
+  const session = loadJSON(LS_SESSION, null, { seed: false });
+  if (session?.id && session.id === id) {
+    throw new Error('Vous ne pouvez pas supprimer votre propre compte');
+  }
+
+  const all = lireMocks();
+  const target = all.find(u => u.id === id);
+  if (!target) {
+    throw new Error('Utilisateur introuvable');
+  }
+  if (target.role === 'dev' && session?.role && session.role !== 'dev') {
+    throw new Error('Seul un compte dev peut modifier un compte dev');
+  }
+  if (target.email?.toLowerCase().endsWith('@anonyme.invalid')) {
+    throw new Error('Les données de ce compte ont déjà été supprimées');
+  }
+
+  const sansTirets = String(id).replace(/-/g, '');
+  const anonymized = {
+    ...target,
+    identifiant: `supprime-${sansTirets}`,
+    email: `supprime-${sansTirets}@anonyme.invalid`,
+    motDePasse: crypto.randomUUID ? crypto.randomUUID() : `anonyme-${Date.now()}`,
+    nom: 'supprimé',
+    prenom: 'Compte',
+    date_naissance: null,
+    lieu_naissance: null,
+    pays_naissance: null,
+    nationalite: null,
+    telephone: null,
+    adresse: null,
+    photo_url: null,
+    actif: false,
+    derniere_connexion: null,
+    classe_id: null,
+    classe: null,
+    numero_etudiant: null,
+  };
+
+  saveJSON(LS_UTILISATEURS, all.map(u => (u.id === id ? anonymized : u)));
+  return {
+    supprime: {
+      notes: 0,
+      devoirs: 0,
+      absences: 0,
+      fiche_eleve: target.role === 'eleve' ? 1 : 0,
+    },
+    fichiers_supprimes: 0,
+  };
 }

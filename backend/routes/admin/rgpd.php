@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 // Toutes les données personnelles du compte, en JSON (sans mot de passe)
 $group->get('/utilisateurs/{id:' . UUID . '}/export', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    exigerGestionComptes(); // routes/admin/utilisateurs.php : réservé au rôle dev
     $id = strtolower($args['id']);
 
     return reponseExport($response, exporterDonnees($id), 'export-' . $id . '.json');
@@ -18,6 +19,7 @@ $group->get('/utilisateurs/{id:' . UUID . '}/export', function (ServerRequestInt
 // Supprime ou anonymise le compte et ses données (voir la section RGPD de ROUTES.md pour le détail par table).
 // Irréversible. Répond 200 avec le nombre de lignes supprimées par table.
 $group->delete('/utilisateurs/{id:' . UUID . '}/donnees', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    exigerGestionComptes(); // routes/admin/utilisateurs.php : réservé au rôle dev
     // En minuscules : l'uuid de la session l'est, et l'URL peut être écrite en majuscules
     $id = strtolower($args['id']);
     if ($id === strtolower(moi())) {

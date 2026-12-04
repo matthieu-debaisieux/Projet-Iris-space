@@ -48,6 +48,7 @@ $group->post('/espaces', function (ServerRequestInterface $request, ResponseInte
 });
 
 $group->patch('/espaces/{id:[0-9]+}', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Espace');
     $nom = texte(corps($request), 'nom', 100, true);
 
     try {
@@ -70,6 +71,7 @@ $group->patch('/espaces/{id:[0-9]+}', function (ServerRequestInterface $request,
 
 // Supprime l'espace ET ses documents (la clé étrangère n'a pas de ON DELETE CASCADE)
 $group->delete('/espaces/{id:[0-9]+}', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Espace');
     $fichiers = transaction(function (PDO $pdo) use ($args) {
         $stmt = $pdo->prepare('DELETE FROM document WHERE type_document_id = :id RETURNING url');
         $stmt->execute(['id' => $args['id']]);
@@ -94,6 +96,7 @@ $group->delete('/espaces/{id:[0-9]+}', function (ServerRequestInterface $request
 // Formulaire multipart : fichier (obligatoire), titre (sinon le nom du fichier),
 // utilisateur_id (facultatif : document réservé à cet utilisateur)
 $group->post('/espaces/{id:[0-9]+}/documents', function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+    $args['id'] = idRoute($args['id'], 'Espace');
     $data = corps($request);
     $titre = texte($data, 'titre', 200);
     $utilisateurId = uuid($data, 'utilisateur_id');

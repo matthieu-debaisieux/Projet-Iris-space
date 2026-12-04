@@ -84,3 +84,15 @@ export const api = {
   delete: (path, opts)                     => apiFetch(path, { ...opts, method: 'DELETE' }),
   upload: (path, formData, method = 'POST', opts) => apiFetch(path, { ...opts, method, body: formData }),
 };
+
+export function telechargerJson(data, nomFichier) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nomFichier;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

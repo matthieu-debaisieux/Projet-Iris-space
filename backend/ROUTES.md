@@ -55,6 +55,7 @@ Les sections marquées **(fait)** plus bas sont aussi codées :
 
   Le message peut s'afficher tel quel. Les erreurs hors routes suivent le même format : route inconnue (404 « Route introuvable »), méthode refusée (405), erreur interne (500 « Erreur interne du serveur ») ; le détail technique (`details`) n'est ajouté qu'en dev.
 - **Requêtes inter-sites (CSRF) :** un `POST`, `PUT`, `PATCH` ou `DELETE` que le navigateur marque `Sec-Fetch-Site: cross-site` ou `same-site` est refusé en 403. Le front appelle toujours l'API depuis sa propre origine (`/api`), il n'est pas concerné ; curl et Postman n'envoient pas cet en-tête. Revue de sécurité : [docs/securite.md](../docs/securite.md).
+- **Validation générale :** les entiers sont limités à la plage int4 (-2147483648 à 2147483647), les dates à 1900-2100, les décimaux sont arrondis à 2 décimales avant le contrôle des bornes. L'octet nul est refusé dans les textes et les mots de passe (400).
 - **Dates :** `AAAA-MM-JJ` pour un jour, ISO `AAAA-MM-JJTHH:MM` pour une date et heure. Une heure sans fuseau compte en heure de Paris. Les dates renvoyées incluent le décalage (`2026-10-30 18:00:00+01`) et se lisent avec `new Date()`.
 - **Nombres décimaux** (notes, coefficients, barèmes) : renvoyés en texte (`"16.00"`), il faut les convertir avec `Number()`.
 - **`PUT` remplace tout :** un champ facultatif absent est remis à vide. Il faut renvoyer l'objet complet, pas seulement le champ modifié. Pour un changement partiel, utiliser les routes `PATCH`.
@@ -257,7 +258,7 @@ Comportement :
 | GET | `/api/admin/absences/cours?eleve_id=&date=` | Cours de la classe de l'élève pour le formulaire de saisie | P2 |
 | POST | `/api/admin/absences` | Saisir une absence ou un retard (`saisi_par = moi()`) | P2 |
 | PATCH | `/api/admin/absences/{id}` | Justifier (`justifie`, `motif`) ou refuser un justificatif (`supprimer_justificatif`) | P2 |
-| POST · GET | `/api/admin/absences/{id}/justificatif` | Joindre / consulter le justificatif | P2 |
+| POST · GET | `/api/admin/absences/{id}/justificatif` | Joindre / consulter le justificatif (GET : téléchargement, 404 si absent) | P2 |
 | DELETE | `/api/admin/absences/{id}` | Supprimer une absence ou un retard | P2 |
 
 ## Admin : emploi du temps (fait)
@@ -350,7 +351,7 @@ Un « espace » de la page correspond à une ligne de la table `type_document`. 
 ## Admin : comptes et programme (fait)
 
 Le rôle `dev` dispose du droit `comptes_gerer` (accès à la page `/comptes` de gestion et création des comptes) ainsi que de tous les droits d'administration (et des outils de développement quand `APP_ENV` vaut `dev`, comme les autres rôles).
-Seul un compte `dev` peut créer, modifier, désactiver, effacer (RGPD, `DELETE /api/admin/utilisateurs/{id}/donnees` : 403 sinon) ou supprimer un compte `dev`, et supprimer un utilisateur.
+La gestion des comptes est réservée au rôle `dev` : créer, modifier, activer ou désactiver, supprimer un compte, exporter ou effacer ses données (RGPD). L'administration et la direction reçoivent 403 sur ces routes ; elles gardent la lecture (`GET /api/admin/utilisateurs` et `GET /api/admin/utilisateurs/{id}`), utilisée par exemple par la page Absences.
 La suppression est refusée (409) dès qu'une donnée est rattachée au compte : notes, absences, devoirs rendus ou corrigés, documents personnels, messages, actualités, cours ou évaluations d'un prof… Dans ce cas, désactiver le compte.
 Tant que `professeur_matiere` et `classe_matiere` sont vides, les clés étrangères font refuser à la base tout cours, devoir, évaluation ou ressource.
 
@@ -368,9 +369,9 @@ Comportement :
 
 | Méthode | Route | Sert à | P |
 |---|---|---|---|
-| GET · POST | `/api/admin/utilisateurs` | Lister (`?role=`) / créer un compte : utilisateur + ligne `eleve` ou `professeur`, mot de passe hashé | P2 |
-| GET · PUT | `/api/admin/utilisateurs/{id}` | Lire un compte / modifier, dont la classe d'un élève | P2 |
-| PATCH | `/api/admin/utilisateurs/{id}/actif` | Désactiver / réactiver un compte | P2 |
+| GET · POST | `/api/admin/utilisateurs` | Lister (`?role=`) / créer un compte (rôle `dev` uniquement) : utilisateur + ligne `eleve` ou `professeur`, mot de passe hashé | P2 |
+| GET · PUT | `/api/admin/utilisateurs/{id}` | Lire un compte (`{ utilisateur }`, 404 si absent) / modifier (rôle `dev` uniquement), dont la classe d'un élève | P2 |
+| PATCH | `/api/admin/utilisateurs/{id}/actif` | Désactiver / réactiver un compte (rôle `dev` uniquement) | P2 |
 | DELETE | `/api/admin/utilisateurs/{id}` | Supprimer un compte (rôle `dev` uniquement ; répond 409 si des données y sont rattachées, voir plus haut) | P2 |
 | GET | `/api/admin/classes` | Lister les classes existantes (pour le menu « Classe » lors de la création/édition d'un élève) | P1 |
 | GET | `/api/admin/classes/{id}/eleves` | Élèves actifs d'une classe (`id`, `nom`, `prenom`, `photo_url`, `numero_etudiant` — sans coordonnées) | P2 |
@@ -495,26 +496,27 @@ Règles propres aux cours : seuls les cours **à venir** notifient (un cours dé
 ### Nouveau message (branché)
 
 `POST /api/conversations` (premier message) et `POST /api/conversations/{id}/messages` notifient les autres participants (« Nouveau message de Prénom Nom », type `message`, lien `/messages`), via `messagerieNotifierNouveauMessage()` dans [messagerie.php](routes/messagerie.php). Toutes les notifications prévues sont maintenant branchées.
-15 3 * * * docker exec iris-api php /var/www/html/scripts/purger_journal_connexions.php >> /var/log/iris-purge-journal.log 2>&1
-```
+## RGPD (fait)
 
-Sans PHP, le même effet en SQL (`psql`, `pg_cron`…) :
-
-```sql
-DELETE FROM journal_connexion WHERE created_at < now() - interval '12 months';
-```
-
-Filet de sécurité : environ une connexion réussie sur cent déclenche aussi cette purge. Elle ne remplace pas la tâche planifiée.
-
-À prévoir aussi côté SISR : les **sauvegardes** de la base contiennent encore les lignes purgées ou supprimées jusqu'à leur propre expiration. Leur durée de rétention ne doit pas dépasser celle des données.
-
-### Routes
+Les routes sont définies dans [rgpd.php](routes/rgpd.php) et [admin/rgpd.php](routes/admin/rgpd.php).
 
 | Méthode | Route | Droits | Sert à | P |
 |---|---|---|---|---|
-| GET | `/api/auth/me/export` | Tout utilisateur connecté | Télécharger ses propres données | P2 |
-| GET | `/api/admin/utilisateurs/{id}/export` | Administrateur, direction | Télécharger les données d'un compte (demande d'accès d'une personne) | P2 |
-| DELETE | `/api/admin/utilisateurs/{id}/donnees` | Administrateur, direction | Supprimer ou anonymiser un compte et ses données (demande d'effacement ; compte `dev` : réservé à un dev, 403 sinon) | P2 |
+| GET | `/api/auth/me/export` | Tout utilisateur connecté | Exporter ses propres données en JSON (200, pièce jointe) | P2 |
+| GET | `/api/admin/utilisateurs/{id}/export` | `dev` uniquement (403 sinon) | Exporter les données d'un compte en JSON (200, pièce jointe) | P2 |
+| DELETE | `/api/admin/utilisateurs/{id}/donnees` | `dev` uniquement (403 sinon) | Effacer ou anonymiser les données (200 avec bilan) | P2 |
+
+L'export exclut les mots de passe et les jetons de réinitialisation. Il comprend le profil, les données d'élève ou de professeur, les actualités, conversations et messages envoyés, notifications, documents, demandes de contact, dates de réinitialisation et journal des connexions. Les messages reçus et les fichiers eux-mêmes ne sont pas joints.
+
+L'effacement est irréversible et transactionnel. Le compte est anonymisé et désactivé. Les données propres à la personne sont supprimées, dont les notes, devoirs rendus, absences d'élève, documents personnels et fichiers. Les cours, devoirs, évaluations et ressources d'un professeur sont conservés sous l'identité anonymisée. Les messages envoyés et actualités publiées sont conservés avec l'auteur anonymisé ; leurs pièces jointes et fichiers sont supprimés. Les brouillons, notifications, jetons de réinitialisation, lignes du journal et documents destinés au compte sont supprimés. Impossible d'effacer son propre compte (400) ; compte absent (404), données déjà effacées (409). Le compte devient « Utilisateur supprimé ».
+
+Le journal des connexions est purgé après 12 mois par [purger_journal_connexions.php](scripts/purger_journal_connexions.php). Configurer une tâche cron quotidienne à 3 h 15 :
+
+```cron
+15 3 * * * docker exec iris-api php /var/www/html/scripts/purger_journal_connexions.php >> /var/log/iris-purge-journal.log 2>&1
+```
+
+Le script accepte `--simulation` pour compter sans supprimer. Une connexion réussie sur cent environ lance aussi la purge, sans remplacer le cron. Les sauvegardes peuvent conserver des données jusqu'à leur expiration : leur durée de rétention ne doit pas dépasser celle des données.
 
 **Export :** réponse 200 en JSON lisible, avec `Content-Disposition: attachment` (le front peut aussi le lire avec `fetch`). Les dates et les nombres suivent les conventions de l'API (texte pour les décimaux). Il ne contient **jamais** le hash du mot de passe ni les jetons de réinitialisation. Clés :
 

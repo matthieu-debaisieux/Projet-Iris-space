@@ -38,7 +38,7 @@ function DevPanel({ slotRef }) {
   return (
     <>
       {/* reste monté quand il est fermé : le slot doit toujours exister */}
-      <div className={`${open ? '' : 'hidden'} fixed bottom-16 right-4 z-[200] w-64 bg-[var(--color-principal)] text-white rounded-2xl shadow-2xl p-4 border border-[var(--color-secondaire)]`}>
+      <div className={`${open ? '' : 'hidden'} fixed bottom-32 md:bottom-16 right-4 z-[200] w-64 bg-[var(--color-principal)] text-white rounded-2xl shadow-2xl p-4 border border-[var(--color-secondaire)]`}>
         <div className="flex justify-between items-center mb-4">
           <span className="font-bold text-[var(--color-secondaire)] text-sm uppercase tracking-wider">🛠 Dev Tools</span>
           <button type="button" onClick={() => setOpen(false)} aria-label="Fermer le panneau développeur" className="text-gray-400 hover:text-white text-lg font-bold leading-none transition-colors">
@@ -71,7 +71,7 @@ function DevPanel({ slotRef }) {
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="fixed bottom-4 right-4 z-[200] bg-[var(--color-principal)] border-2 border-[var(--color-secondaire)] text-[var(--color-secondaire)] font-bold text-xs px-3 py-2 rounded-full shadow-lg hover:bg-[var(--color-secondaire)] hover:text-[var(--color-principal)] transition-all duration-200"
+        className="fixed bottom-20 md:bottom-4 right-4 z-[200] bg-[var(--color-principal)] border-2 border-[var(--color-secondaire)] text-[var(--color-secondaire)] font-bold text-xs px-3 py-2 rounded-full shadow-lg hover:bg-[var(--color-secondaire)] hover:text-[var(--color-principal)] transition-all duration-200"
         title="Menu développeur"
       >
         DEV

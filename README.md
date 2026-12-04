@@ -34,6 +34,8 @@ Projet de classe : création et refonte du site Iris, un espace numérique pour 
 
 Copier `.env.example` en `.env` (le fichier `.env` n'est jamais versionné), puis, à la racine du dépôt :
 
+En local, garder `APP_ENV=dev` dans `.env` : le cookie fonctionne en HTTP et le compte de démonstration ainsi que les outils de développement (bouton « DEV ») sont disponibles. Pour un serveur, définir `APP_ENV=production` : les erreurs sont masquées, le cookie est `Secure` et les outils de développement sont désactivés.
+
 ```bash
 docker compose up -d --build
 ```
@@ -184,7 +186,7 @@ dans le dépôt** : `.env` et `.env.*` (sauf `.env.example`) sont ignorés par g
 
 | Variable | Où | Rôle | Valeur par défaut / exemple |
 |---|---|---|---|
-| `APP_ENV` | back | `dev` : détail des erreurs, cookie HTTP local, lien de réinitialisation écrit dans `error_log` si `SMTP_HOST` est vide. `production` : cookie `Secure`, erreurs masquées | `dev` |
+| `APP_ENV` | back | `dev` : détail des erreurs, cookie HTTP local, outils de développement et lien de réinitialisation écrit dans `error_log` si `SMTP_HOST` est vide. `production` : cookie `Secure`, erreurs masquées, pas d'outils de développement | `production` par défaut Docker ; `dev` dans le `.env` local |
 | `APP_URL` | back | URL publique du front, pour construire le lien de réinitialisation du mot de passe | `http://localhost:8080` |
 | `DB_HOST` | back | hôte de PostgreSQL | `db` dans Docker (fixé par `docker-compose.yml`) ; `localhost` hors Docker |
 | `DB_PORT` | back | port de PostgreSQL | `5432` |
