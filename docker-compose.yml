@@ -20,6 +20,9 @@ services:
     container_name: iris-api
     volumes:
       - ./backend:/var/www/html
+      # Garde le vendor/ installé par Composer dans l'image : sans cette ligne, le montage
+      # ci-dessus le cache, et vendor/ n'est plus dans Git (INT-06).
+      - /var/www/html/vendor
     environment:
       APP_ENV: ${APP_ENV:-dev}
       DB_HOST: db

@@ -291,6 +291,55 @@ function creerDevoirMock(champs, fichiers) {
   return { devoir: resumeDevoirProf(devoirComplet), echecs: [] };
 }
 
+// PUT /prof/devoirs/{id} : la classe et la matière ne se modifient pas. Le back remplace
+// tous les champs : une consigne ou une échéance absente est donc effacée.
+export async function modifierDevoir(devoirId, champs) {
+  if (!USE_MOCKS) {
+    return (await api.put(`/prof/devoirs/${devoirId}`, corpsModification(champs))).devoir;
+  }
+
+  const liste = lireDevoirsMock();
+  const devoir = liste.find(d => d.id === devoirId);
+  if (!devoir) throw new Error('Devoir introuvable');
+
+  const titre = String(champs.titre ?? '').trim();
+  const description = String(champs.description ?? '').trim();
+  const type = champs.type || 'travail_a_faire';
+  if (!titre) throw new Error('Le champ « titre » est requis');
+  if (titre.length > TITRE_MAX) throw new Error(`Le champ « titre » dépasse ${TITRE_MAX} caractères`);
+  if (description.length > DESCRIPTION_MAX) throw new Error(`Le champ « description » dépasse ${DESCRIPTION_MAX} caractères`);
+  if (!TYPES_DEVOIR.some(t => t.valeur === type)) {
+    throw new Error(`Le champ « type » doit valoir : ${TYPES_DEVOIR.map(t => t.valeur).join(', ')}`);
+  }
+
+  Object.assign(devoir, {
+    type,
+    titre,
+    description: description || null,
+    a_rendre_le: champs.a_rendre_le ? versFormatBack(champs.a_rendre_le) : null,
+    rendu_en_ligne: Boolean(champs.rendu_en_ligne),
+    updated_at: new Date().toISOString(),
+  });
+  saveJSON(LS_DEVOIRS, liste);
+  return resumeDevoirProf(devoir);
+}
+
+function corpsModification(champs) {
+  const { classe_id: _c, matiere_id: _m, ...corps } = corpsDevoir(champs);
+  return corps;
+}
+
+// DELETE /prof/devoirs/{id} : supprime aussi les rendus et les fichiers des élèves
+export async function supprimerDevoir(devoirId) {
+  if (!USE_MOCKS) {
+    await api.delete(`/prof/devoirs/${devoirId}`);
+    return;
+  }
+  const liste = lireDevoirsMock();
+  if (!liste.some(d => d.id === devoirId)) throw new Error('Devoir introuvable');
+  saveJSON(LS_DEVOIRS, liste.filter(d => d.id !== devoirId));
+}
+
 // ── Élève : consultation, marquer fait, rendre en ligne ─────────────────────
 export async function getDevoirsEleve(statut = '') {
   if (!USE_MOCKS) {
