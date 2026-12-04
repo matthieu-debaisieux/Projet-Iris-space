@@ -310,7 +310,7 @@ backend/
 ├── scripts/                 tâches en ligne de commande, ex. purger_journal_connexions.php (cron, RGPD)
 ├── tests/postman/           collection Postman / Newman
 ├── ROUTES.md                contrat d'API
-├── vendor/                  dépendances Composer
+├── vendor/                  dépendances Composer (non versionné : `composer install`, ou créé dans l'image Docker)
 └── Dockerfile               API PHP Slim servie par Apache
 ```
 
