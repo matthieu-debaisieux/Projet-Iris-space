@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import DataState from '@/components/ui/DataState.jsx';
 import Modal from '@/components/ui/Modal.jsx';
 import { useAuth } from '@/context/AuthContext.jsx';
@@ -7,7 +7,7 @@ import { useAsync } from '@/hooks/useAsync.js';
 import { useProfilPhoto } from '@/hooks/useProfilPhoto.js';
 import { USE_MOCKS } from '@/services/api.js';
 import { updateProfil } from '@/services/eleve.js';
-import { getMonProfil } from '@/services/profil.js';
+import { getExportDonneesUrl, getMonProfil } from '@/services/profil.js';
 import {
   changerMotDePasse,
   confirmerDoubleAuthentification,
@@ -288,6 +288,8 @@ export default function Profil() {
                       onChange={actif => profil.setData(ancien => ({ ...ancien, totp_actif: actif }))}
                     />
                   )}
+
+                  <MesDonnees profil={p} />
                 </div>
               </div>
             );
@@ -542,6 +544,41 @@ function SecuriteMotDePasse() {
         </button>
       </div>
     </form>
+  );
+}
+
+// ── Mes données personnelles (RGPD, SEC-04) ─────────────────────────────────
+// Droit d'accès : l'utilisateur télécharge toutes ses données dans un fichier JSON.
+// En mode mocks, le fichier contient seulement le profil affiché.
+function MesDonnees({ profil }) {
+  function telechargerMock() {
+    const fichier = new Blob([JSON.stringify({ profil }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(fichier);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mes-donnees-iris-space.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <section className={card} aria-labelledby="mes-donnees-titre">
+      <h2 id="mes-donnees-titre" className="text-base font-bold text-[#001257]">Mes données personnelles</h2>
+      <p className="mt-1 mb-5 text-xs text-[#6B7185]">
+        Téléchargez toutes les données que Iris Space conserve sur votre compte (fichier JSON). Pour les faire
+        corriger ou supprimer, adressez-vous à l'administration. Voir la{' '}
+        <Link to="/politique-de-confidentialite" className="font-semibold text-[#001257] underline">politique de confidentialité</Link>.
+      </p>
+      <div className="flex justify-end">
+        {USE_MOCKS ? (
+          <button type="button" onClick={telechargerMock} className={btnSecondaire}>Télécharger mes données</button>
+        ) : (
+          <a href={getExportDonneesUrl()} download className={btnSecondaire}>Télécharger mes données</a>
+        )}
+      </div>
+    </section>
   );
 }
 
