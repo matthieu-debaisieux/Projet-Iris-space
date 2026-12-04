@@ -1,5 +1,7 @@
 vendor
 database
+# Fichiers déposés par les utilisateurs : ils ne doivent pas entrer dans l'image
+uploads
 .env
 .env.*
 !.env.example

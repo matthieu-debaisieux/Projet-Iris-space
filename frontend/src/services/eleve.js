@@ -1,18 +1,9 @@
 import { api, USE_MOCKS } from './api.js';
 import { LS_PROFIL, loadJSON, saveJSON } from './storage.js';
-import { NOTES, PROFIL } from '@/mocks/eleve.js';
+import { PROFIL } from '@/mocks/eleve.js';
 
-// Données de l'élève connecté
-
-export async function getNotes() {
-  if (!USE_MOCKS) return api.get('/eleve/notes');
-  return NOTES;
-}
-
-export async function getProfil() {
-  if (!USE_MOCKS) return api.get('/eleve/profil');
-  return loadJSON(LS_PROFIL, PROFIL);
-}
+// Coordonnées de l'élève connecté. La lecture des notes et du profil passe par
+// services/notes.js et services/profil.js.
 
 // Seules les coordonnées se modifient ; nom, prénom, naissance, classe… restent à l'administration.
 // Mêmes règles et mêmes messages que le back (PATCH /eleve/profil), pour le mode mock.

@@ -1,6 +1,13 @@
-import { api, USE_MOCKS } from './api.js';
+import { api, BASE_URL, USE_MOCKS } from './api.js';
 import { LS_PROFIL, loadJSON } from './storage.js';
 import { PROFIL as PROFIL_DEFAUT } from '@/mocks/eleve.js';
+
+// RGPD (SEC-04) : GET /auth/me/export renvoie toutes les données du compte connecté dans un
+// fichier JSON (en-tête Content-Disposition). Le lien envoie le cookie de session comme les
+// autres téléchargements.
+export function getExportDonneesUrl() {
+  return `${BASE_URL}/auth/me/export`;
+}
 
 export async function uploadPhotoProfil(fichier) {
   const form = new FormData();

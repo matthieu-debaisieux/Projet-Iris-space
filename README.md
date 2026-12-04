@@ -268,10 +268,11 @@ La CI ne lance pas encore la collection Postman : à compléter si elle y est aj
 ## Organisation du code
 
 ```
-Iris_space/
-├── frontend/              application React (Vite)
+Projet-Iris-space/
+├── frontend/              application React (Vite) ; frontend/public/ : manifest, service worker, page hors ligne, icônes (PWA)
 ├── backend/               API PHP (Slim 4) + base PostgreSQL
 ├── docs/gestion-projet/   état des lieux, reste à faire, roadmap, répartition des tâches
+├── docs/securite.md       revue de sécurité (SEC-05)
 ├── .github/workflows/     intégration continue (ci.yml)
 ├── docker-compose.yml     frontend, api, db, adminer
 └── .env.example           modèle du .env lu par docker compose
@@ -285,7 +286,8 @@ frontend/src/
 ├── App.jsx             toutes les routes
 ├── Layout.jsx          cadre de toutes les pages : Navbar + (menu latéral) + page + Footer
 ├── routes/             navigation.js (pages du menu + droit requis), RequireDroit (garde de route)
-├── pages/              un fichier par page, le même pour tous les utilisateurs (+ mediaschool/)
+├── pages/              un fichier par page, le même pour tous les utilisateurs ; sous-composants rangés par page
+│                       (documents/, emploi-du-temps/, notes/) et mediaschool/
 ├── components/         layout/ (Navbar, Footer, MobileMenu, DevPanel…), ui/ (Modal, DataState), auth/, legal/
 ├── context/            AuthContext (session), MessageCountContext
 ├── hooks/              useAsync (charger des données), useEscape, useNotifications…
@@ -305,10 +307,12 @@ backend/
 │   ├── reset_dev.sql        remise à zéro (développement uniquement)
 │   └── migrations/          scripts à jouer sur une base existante
 ├── public/index.php         point d'entrée Slim : branche les fichiers de routes dans le groupe /api
-├── routes/                  un fichier par domaine (auth, eleve, prof, visiteur, messagerie…), admin/ pour l'administration
-├── src/                     classes PHP (namespace `App\`)
+├── routes/                  un fichier par domaine (auth, eleve, prof, visiteur, messagerie…), admin/ pour l'administration,
+│                            et les fonctions communes (helpers, database, emails, totp, notifications_service…)
+├── src/                     vide pour l'instant (namespace `App\` réservé aux classes PHP)
 ├── scripts/                 tâches en ligne de commande, ex. purger_journal_connexions.php (cron, RGPD)
 ├── tests/postman/           collection Postman / Newman
+├── uploads/                 fichiers envoyés par les utilisateurs (créé à l'exécution, ignoré par Git)
 ├── ROUTES.md                contrat d'API
 ├── vendor/                  dépendances Composer (non versionné : `composer install`, ou créé dans l'image Docker)
 └── Dockerfile               API PHP Slim servie par Apache

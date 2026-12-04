@@ -1,7 +1,8 @@
 -- =====================================================================
 --  SEC-04 (RGPD) : journal des connexions
---  À jouer UNE fois sur une base déjà créée (init_database.sql efface tout, donc
---  ne pas le rejouer). Le script est sans danger si on le relance : IF NOT EXISTS.
+--  À jouer UNE fois sur une base déjà créée avant SEC-04 : init_database.sql contient
+--  déjà cette table, et le rejouer sur une base existante échouerait (seul reset_dev.sql
+--  efface tout). Ce script est sans danger si on le relance : IF NOT EXISTS.
 --
 --  Avec Docker, depuis la racine du dépôt :
 --    docker compose exec -T db psql -U iris -d iris_space < backend/database/migrations/2026-11-27_sec04_journal_connexion.sql
