@@ -268,7 +268,7 @@ La CI ne lance pas encore la collection Postman : à compléter si elle y est aj
 ## Organisation du code
 
 ```
-Projet-Iris-space/
+Iris-space/
 ├── frontend/              application React (Vite) ; frontend/public/ : manifest, service worker, page hors ligne, icônes (PWA)
 ├── backend/               API PHP (Slim 4) + base PostgreSQL
 ├── docs/gestion-projet/   état des lieux, reste à faire, roadmap, répartition des tâches
