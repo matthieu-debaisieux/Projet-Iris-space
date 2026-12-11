@@ -24,3 +24,9 @@ body{
   font-weight: normal;
   font-style: normal;
 }
+
+/* Edge ajoute son propre bouton « afficher le mot de passe » : on garde seulement celui du site */
+input[type='password']::-ms-reveal,
+input[type='password']::-ms-clear {
+  display: none;
+}
