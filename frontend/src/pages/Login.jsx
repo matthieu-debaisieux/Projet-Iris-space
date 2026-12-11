@@ -1,3 +1,4 @@
+import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import PwaBanner from '@/components/layout/PwaBanner.jsx';
@@ -9,6 +10,7 @@ export default function Login() {
   const { user, loading, login, verifierDoubleAuthentification } = useAuth();
   const [identifiant, setIdentifiant] = useState('');
   const [password, setPassword] = useState('');
+  const [afficherMdp, setAfficherMdp] = useState(false);
   const [etape2fa, setEtape2fa] = useState(false);
   const [code2fa, setCode2fa] = useState('');
   const [error, setError] = useState('');
@@ -68,6 +70,7 @@ export default function Login() {
     setEtape2fa(false);
     setCode2fa('');
     setError('');
+    setAfficherMdp(false);
   }
 
   return (
@@ -97,15 +100,28 @@ export default function Login() {
               />
 
               <label className="label" htmlFor="login-password">Mot de passe</label>
-              <input
-                id="login-password"
-                type="password"
-                className="input"
-                placeholder="Mot de passe"
-                autoComplete="current-password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-              />
+              {/* Champ + bouton œil dans le même cadre (« input » de daisyUI utilisé comme conteneur) */}
+              <div className={`input ${error ? 'input-error' : ''}`}>
+                <input
+                  id="login-password"
+                  type={afficherMdp ? 'text' : 'password'}
+                  className="grow"
+                  placeholder="Mot de passe"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setAfficherMdp(v => !v)}
+                  className="cursor-pointer text-[#6B7185] hover:text-[#1A1D2E] transition"
+                  aria-label={afficherMdp ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  aria-pressed={afficherMdp}
+                  aria-controls="login-password"
+                >
+                  <i className={`ti ti-${afficherMdp ? 'eye-off' : 'eye'}`} style={{ fontSize: 18 }} aria-hidden="true" />
+                </button>
+              </div>
 
               {error && <p role="alert" className="text-error text-sm mt-2">{error}</p>}
               <Link to="/mot-de-passe-oublie" className="underline text-sm mt-2 inline-block">
