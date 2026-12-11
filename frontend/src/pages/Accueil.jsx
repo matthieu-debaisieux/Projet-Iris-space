@@ -6,13 +6,14 @@ import { useAsync } from '@/hooks/useAsync.js';
 import { getAbsencesDuJour, STATUT_ABSENCE_LABEL } from '@/services/absences.js';
 import { blocsAccueil } from '@/services/accueil.js';
 import { dateActualite, getActualites } from '@/services/actualites.js';
-import { getEmploiDuTemps } from '@/services/emploiDuTemps.js';
+import { getEmploiDuTemps, jourISO } from '@/services/emploiDuTemps.js';
+import { estProf } from '@/services/utilisateur.js';
+import { duree, formatDuree, getColorForSubject, Icon, toDecimalHour } from '@/pages/emploi-du-temps/commun.jsx';
 import { getCoursDuJour } from '@/services/planning.js';
 
 // ── Styles partagés (maquette Figma « Accueil élève ») ──────────────────────
 const card = 'bg-white rounded-2xl border border-[#E1E5EE] p-6 shadow-[0_1px_2px_rgba(0,18,87,0.04)]';
 const cardTitle = 'text-base font-bold text-[#001257] mb-4';
-const BARRES = ['bg-[#07A6A6]', 'bg-[#F8B005]', 'bg-[#EC6F6F]'];
 const BADGES = {
   ok: 'bg-[#E3F5EC] text-[#1E7F55]',
   attente: 'bg-[#FFF3D6] text-[#8A5A00]',
@@ -29,6 +30,19 @@ const Badge = ({ ton = 'attente', children }) => (
 function formatDate(date) {
   const s = date.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// Heure courante en décimal (10h30 → 10.5), pour repérer le cours en cours
+const heureActuelle = () => {
+  const d = new Date();
+  return d.getHours() + d.getMinutes() / 60;
+};
+
+// "3 cours · 5h de cours" (les cours annulés ne comptent pas)
+function resumeJournee(cours) {
+  const actifs = cours.filter(c => !c.annule);
+  const total = actifs.reduce((t, c) => t + duree(c), 0);
+  return `${actifs.length} cours · ${formatDuree(total)} de cours`;
 }
 
 const ChevronButton = ({ direction, label, onClick }) => (
@@ -81,13 +95,29 @@ function MaJournee() {
     return next;
   });
 
+  const aujourdhui = jourISO(new Date());
+  const jour = jourISO(date);
+  const ecart = Math.round((new Date(`${jour}T12:00`) - new Date(`${aujourdhui}T12:00`)) / 86400000);
+  const titre = { [-1]: 'Cours d’hier', 0: 'Cours d’aujourd’hui', 1: 'Cours de demain' }[ecart] ?? 'Cours du jour';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-stretch">
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
       {/* Cours du jour */}
       <section className={card}>
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <h2 className="text-base font-bold text-[#001257]">Cours d&apos;aujourd&apos;hui</h2>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-base font-bold text-[#001257]">{titre}</h2>
+            {emploi.data?.length > 0 && <p className="mt-0.5 text-xs text-[#6B7185]">{resumeJournee(emploi.data)}</p>}
+          </div>
           <div className="flex items-center gap-2">
+            {ecart !== 0 && (
+              <button
+                onClick={() => setDate(new Date())}
+                className="mr-1 rounded-full border border-[#E1E5EE] bg-white px-3 py-1.5 text-xs font-semibold text-[#001257] hover:bg-[#EEF1F7] transition"
+              >
+                Aujourd&apos;hui
+              </button>
+            )}
             <ChevronButton direction="prev" label="Jour précédent" onClick={() => shiftDay(-1)} />
             <span className="text-sm font-medium text-[#1A1D2E] min-w-44 text-center">{formatDate(date)}</span>
             <ChevronButton direction="next" label="Jour suivant" onClick={() => shiftDay(1)} />
@@ -95,27 +125,64 @@ function MaJournee() {
         </div>
 
         <DataState state={emploi}>{cours => {
-          if (!cours.length) return <p className="text-sm text-[#6B7185]">Aucun cours ce jour.</p>;
+          if (!cours.length) {
+            return (
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-[#F7F8FB] py-10 text-center">
+                <Icon name="calendar-off" size={28} className="text-[#A3A9BC]" />
+                <p className="text-sm text-[#6B7185]">Aucun cours ce jour.</p>
+              </div>
+            );
+          }
+          const maintenant = ecart === 0 ? heureActuelle() : null;
           return (
-            <ul className="flex flex-col gap-5">
-              {cours.map((c, i) => (
-                <li key={c.id} className="flex items-stretch gap-4">
-                  <div className="w-[56px] shrink-0 text-right">
-                    <p className="text-sm font-semibold text-[#001257]">{c.start}</p>
-                    {c.end && <p className="text-xs text-[#6B7185]">{c.end}</p>}
-                  </div>
-                  <span className={`w-1 rounded-full ${BARRES[i % BARRES.length]}`} aria-hidden="true" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#1A1D2E]">
-                      {c.subject}{c.annule && ' (annulé)'}
-                    </p>
-                    <p className="text-xs text-[#6B7185]">
-                      {[c.intervenant, c.room && `Salle ${c.room}`].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <ol className="flex flex-col">
+              {cours.map((c, i) => {
+                const pause = i > 0 ? toDecimalHour(c.start) - toDecimalHour(cours[i - 1].end) : 0;
+                const statut = c.annule ? 'annule'
+                  : maintenant === null ? (ecart < 0 ? 'fini' : null)
+                  : maintenant >= toDecimalHour(c.end) ? 'fini'
+                  : maintenant >= toDecimalHour(c.start) ? 'encours' : null;
+                return (
+                  <li key={c.id}>
+                    {pause >= 0.25 && (
+                      <div className="flex items-center gap-3 py-2 pl-[76px] text-xs text-[#A3A9BC]">
+                        <span className="h-px flex-1 border-t border-dashed border-[#E1E5EE]" />
+                        Pause · {formatDuree(pause)}
+                        <span className="h-px flex-1 border-t border-dashed border-[#E1E5EE]" />
+                      </div>
+                    )}
+                    <div className={`flex items-stretch gap-4 py-1.5 ${statut === 'fini' || statut === 'annule' ? 'opacity-60' : ''}`}>
+                      <div className="w-[60px] shrink-0 pt-3 text-right">
+                        <p className="text-sm font-bold text-[#001257]">{c.start}</p>
+                        <p className="text-xs text-[#6B7185]">{c.end}</p>
+                      </div>
+                      <div className={`flex-1 min-w-0 rounded-xl border-l-4 px-4 py-3 ${getColorForSubject(c.subject)} ${statut === 'encours' ? 'ring-2 ring-[#001257]/15' : ''}`}>
+                        <div className="flex items-start justify-between gap-3">
+                          <p className={`text-sm font-bold ${c.annule ? 'line-through' : ''}`}>{c.subject}</p>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {statut === 'encours' && <Badge ton="ok">En cours</Badge>}
+                            {statut === 'annule' && <Badge ton="alerte">Annulé</Badge>}
+                            <span className="text-xs font-semibold opacity-70">{formatDuree(duree(c))}</span>
+                          </div>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-80">
+                          {c.intervenant && (
+                            <span className="inline-flex items-center gap-1">
+                              <Icon name={estProf(user) ? 'users' : 'user'} size={14} />{c.intervenant}
+                            </span>
+                          )}
+                          {c.room && (
+                            <span className="inline-flex items-center gap-1">
+                              <Icon name="map-pin" size={14} />Salle {c.room}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
           );
         }}</DataState>
       </section>
