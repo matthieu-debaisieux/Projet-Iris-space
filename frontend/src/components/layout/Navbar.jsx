@@ -66,6 +66,21 @@ export default function Navbar({ links, menuLinks, mediaschool = false }) {
         </nav>
 
         <div className="flex items-center gap-3">
+          {/* accueil (tous les profils) */}
+          <NavLink
+            to={user ? '/accueil' : '/'}
+            end
+            aria-label="Accueil"
+            title="Accueil"
+            className={({ isActive }) =>
+              `w-10 h-10 rounded-full flex items-center justify-center hover:-translate-y-0.5 transition-transform duration-200 ${isActive ? 'text-[#F8B005]' : 'text-white'}`
+            }
+          >
+            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
+            </svg>
+          </NavLink>
+
           {/* notifications */}
           {can('notifications') && <NotificationBell />}
 
