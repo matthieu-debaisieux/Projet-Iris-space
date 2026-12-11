@@ -119,7 +119,7 @@ export default function Login() {
                   aria-pressed={afficherMdp}
                   aria-controls="login-password"
                 >
-                  <i className={`ti ti-${afficherMdp ? 'eye-off' : 'eye'}`} style={{ fontSize: 18 }} aria-hidden="true" />
+                  <i className={`ti ti-${afficherMdp ? 'eye' : 'eye-off'}`} style={{ fontSize: 18 }} aria-hidden="true" />
                 </button>
               </div>
 
