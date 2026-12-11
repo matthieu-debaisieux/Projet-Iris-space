@@ -100,8 +100,14 @@ function MaJournee() {
   const ecart = Math.round((new Date(`${jour}T12:00`) - new Date(`${aujourdhui}T12:00`)) / 86400000);
   const titre = { [-1]: 'Cours d’hier', 0: 'Cours d’aujourd’hui', 1: 'Cours de demain' }[ecart] ?? 'Cours du jour';
 
+  // 2 blocs à droite des cours, les autres côte à côte en dessous (évite un grand vide sous les cours)
+  const blocs = blocsAccueil(can);
+  const aDroite = blocs.slice(0, 2);
+  const enDessous = blocs.slice(2);
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
+    <>
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-stretch">
       {/* Cours du jour */}
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -190,9 +196,16 @@ function MaJournee() {
       {/* Raccourcis : devoirs, ressources, vie scolaire, notes (élève) / devoirs, évaluations (prof).
           Un bloc par route du back, affiché selon les droits ; chacun se charge seul. */}
       <div className="flex flex-col gap-6">
-        {blocsAccueil(can).map(bloc => <BlocRaccourci key={bloc.titre} bloc={bloc} />)}
+        {aDroite.map(bloc => <BlocRaccourci key={bloc.titre} bloc={bloc} />)}
       </div>
     </div>
+
+    {enDessous.length > 0 && (
+      <div className={`grid grid-cols-1 gap-6 items-stretch ${enDessous.length > 1 ? 'md:grid-cols-2' : ''} ${enDessous.length > 2 ? 'xl:grid-cols-3' : ''}`}>
+        {enDessous.map(bloc => <BlocRaccourci key={bloc.titre} bloc={bloc} />)}
+      </div>
+    )}
+    </>
   );
 }
 
