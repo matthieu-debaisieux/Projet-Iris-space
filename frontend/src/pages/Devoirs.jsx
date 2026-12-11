@@ -212,9 +212,94 @@ function BadgeStatut({ statut, enRetard = false }) {
   );
 }
 
+// ── Filtres, regroupement par matière et cartes repliables (élève et prof) ──
+const SANS_MATIERE = 'Autre';
+const nomMatiere = devoir => devoir.matiere || SANS_MATIERE;
+const trierFr = valeurs => [...valeurs].sort((a, b) => a.localeCompare(b, 'fr'));
+
+// Valeurs distinctes d'un champ, triées ; la valeur choisie reste dans la liste
+// même si plus aucun devoir chargé ne la porte (sinon le menu se viderait tout seul).
+function optionsDistinctes(liste, lire, choisie = '') {
+  const valeurs = new Set((liste ?? []).map(lire).filter(Boolean));
+  if (choisie) valeurs.add(choisie);
+  return trierFr(valeurs);
+}
+
+// [[matière, devoirs], …] dans l'ordre alphabétique, l'ordre des devoirs est conservé
+function grouperParMatiere(liste) {
+  const groupes = new Map();
+  liste.forEach(d => {
+    const cle = nomMatiere(d);
+    if (!groupes.has(cle)) groupes.set(cle, []);
+    groupes.get(cle).push(d);
+  });
+  return trierFr(groupes.keys()).map(cle => [cle, groupes.get(cle)]);
+}
+
+function MenuFiltre({ id, label, tous, valeur, options, onChange }) {
+  return (
+    <div className="flex flex-col">
+      <label htmlFor={id} className="sr-only">{label}</label>
+      <select
+        id={id}
+        value={valeur}
+        onChange={e => onChange(e.target.value)}
+        className="w-full sm:w-56 rounded-lg border border-[#E1E5EE] bg-white px-3 py-2 text-sm font-semibold text-[#001257] focus:outline-none focus:border-[#001257]"
+      >
+        <option value="">{tous}</option>
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function ListeParMatiere({ liste, rendreDevoir }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {grouperParMatiere(liste).map(([matiere, devoirs]) => (
+        <section key={matiere} aria-label={`${matiere}, ${pluriel(devoirs.length, 'devoir')}`}>
+          <h2 className="mb-2.5 flex items-center gap-2 text-sm font-bold text-[#07A6A6]">
+            <Icon name="book" size={16} />
+            {matiere}
+            <span className="font-normal text-[#6B7185]">· {devoirs.length}</span>
+            <span className="h-px flex-1 bg-[#E1E5EE]" aria-hidden="true" />
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {devoirs.map(devoir => <li key={devoir.id}>{rendreDevoir(devoir)}</li>)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// En-tête d'une carte repliée : le titre seul et une petite icône pour déplier
+function EnTeteRepliable({ titre, complement, ouvert, onBasculer, idDetail, alerte }) {
+  return (
+    <div className="flex items-center gap-2 py-2.5 pl-4 pr-2.5">
+      <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-[#001257]" title={titre}>
+        {titre}
+        {complement && <span className="ml-2 text-xs font-semibold text-[#6B7185]">{complement}</span>}
+        {alerte && <span className="sr-only"> ({alerte})</span>}
+      </h3>
+      <button
+        type="button"
+        onClick={onBasculer}
+        aria-expanded={ouvert}
+        aria-controls={idDetail}
+        aria-label={`${ouvert ? 'Masquer' : 'Afficher'} le détail de « ${titre} »`}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#6B7185] hover:bg-[#EEF1F7] hover:text-[#001257] transition"
+      >
+        <Icon name="chevron-down" size={18} className={`transition-transform ${ouvert ? 'rotate-180' : ''}`} />
+      </button>
+    </div>
+  );
+}
+
 // ── Élève : travail à faire, marquer fait, rendre en ligne, notes ───────────
 function DevoirsEleve() {
   const [filtre, setFiltre] = useState('');
+  const [matiere, setMatiere] = useState('');
   const devoirs = useAsync(() => getDevoirsEleve(filtre), [filtre]);
   const [devoirARendre, setDevoirARendre] = useState(null);
   const [actionId, setActionId] = useState(null);
@@ -258,25 +343,35 @@ function DevoirsEleve() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer les devoirs par statut">
-            {STATUTS_DEVOIR.map(s => {
-              const actif = filtre === s.valeur;
-              return (
-                <button
-                  key={s.valeur || 'tous'}
-                  type="button"
-                  aria-pressed={actif}
-                  onClick={() => { setMessage(null); setFiltre(s.valeur); }}
-                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
-                    actif
-                      ? 'bg-[#001257] border-[#001257] text-white'
-                      : 'bg-white border-[#E1E5EE] text-[#001257] hover:bg-[#EEF1F7]'
-                  }`}
-                >
-                  {s.libelle}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-3">
+            <MenuFiltre
+              id="filtre-matiere"
+              label="Filtrer les devoirs par matière"
+              tous="Toutes les matières"
+              valeur={matiere}
+              options={optionsDistinctes(devoirs.data, nomMatiere, matiere)}
+              onChange={v => { setMessage(null); setMatiere(v); }}
+            />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer les devoirs par statut">
+              {STATUTS_DEVOIR.map(s => {
+                const actif = filtre === s.valeur;
+                return (
+                  <button
+                    key={s.valeur || 'tous'}
+                    type="button"
+                    aria-pressed={actif}
+                    onClick={() => { setMessage(null); setFiltre(s.valeur); }}
+                    className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                      actif
+                        ? 'bg-[#001257] border-[#001257] text-white'
+                        : 'bg-white border-[#E1E5EE] text-[#001257] hover:bg-[#EEF1F7]'
+                    }`}
+                  >
+                    {s.libelle}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {message && (
@@ -299,24 +394,26 @@ function DevoirsEleve() {
           )}
 
           <DataState state={devoirs}>
-            {liste => (liste.length ? (
-              <ul className="flex flex-col gap-3">
-                {liste.map(devoir => (
-                  <li key={devoir.id}>
+            {liste => {
+              const visibles = matiere ? liste.filter(d => nomMatiere(d) === matiere) : liste;
+              return visibles.length ? (
+                <ListeParMatiere
+                  liste={visibles}
+                  rendreDevoir={devoir => (
                     <CarteDevoirEleve
                       devoir={devoir}
                       enCours={actionId === devoir.id}
                       onBasculerFait={() => basculerFait(devoir)}
                       onRendre={() => { setMessage(null); setDevoirARendre(devoir); }}
                     />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="py-12 text-center text-sm text-[#6B7185]">
-                {filtre ? 'Aucun devoir avec ce statut.' : "Aucun devoir pour l'instant."}
-              </p>
-            ))}
+                  )}
+                />
+              ) : (
+                <p className="py-12 text-center text-sm text-[#6B7185]">
+                  {filtre || matiere ? 'Aucun devoir avec ces filtres.' : "Aucun devoir pour l'instant."}
+                </p>
+              );
+            }}
           </DataState>
         </div>
       </main>
@@ -343,111 +440,113 @@ function CarteDevoirEleve({ devoir, enCours, onBasculerFait, onRendre }) {
   const peutRendre = devoir.rendu_en_ligne && devoir.statut !== 'corrige';
   const aCorrection = devoir.statut === 'corrige' || devoir.note !== null || Boolean(devoir.appreciation);
   const aRendu = Boolean(devoir.rendu_at || devoir.commentaire_eleve || devoir.fichiers_rendus?.length);
+  const [ouvert, setOuvert] = useState(false);
+  const idDetail = `devoir-eleve-${devoir.id}-detail`;
+  const prof = [devoir.prof_prenom, devoir.prof_nom].filter(Boolean).join(' ');
 
   return (
-    <article
-      className={`rounded-2xl border bg-white p-5 flex flex-col gap-3 ${
-        enRetard ? 'border-[#E6A0A0]' : 'border-[#E1E5EE]'
-      }`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${COULEURS_TYPE[devoir.type] ?? COULEURS_TYPE.travail_a_faire}`}>
-            {libelleType(devoir.type)}
-          </span>
-          <span className="text-xs font-bold uppercase tracking-wide text-[#07A6A6]">
-            {devoir.matiere}
-            {(devoir.prof_prenom || devoir.prof_nom) && ` · ${[devoir.prof_prenom, devoir.prof_nom].filter(Boolean).join(' ')}`}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {enRetard && <BadgeStatut statut={devoir.statut} enRetard />}
-          {(!enRetard || devoir.statut !== 'a_faire') && <BadgeStatut statut={devoir.statut} />}
-        </div>
-      </div>
+    <article className={`rounded-xl border bg-white ${enRetard ? 'border-[#E6A0A0]' : 'border-[#E1E5EE]'}`}>
+      <EnTeteRepliable
+        titre={devoir.titre}
+        ouvert={ouvert}
+        onBasculer={() => setOuvert(o => !o)}
+        idDetail={idDetail}
+        alerte={enRetard ? 'en retard' : null}
+      />
 
-      <h2 className="text-base font-bold text-[#001257] leading-snug break-words">{devoir.titre}</h2>
-
-      {devoir.description && (
-        <p className="text-sm leading-relaxed text-[#1A1D2E] whitespace-pre-line break-words">{devoir.description}</p>
-      )}
-
-      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#6B7185]">
-        <span className={`inline-flex items-center gap-1.5 ${enRetard ? 'font-semibold text-[#B23A3A]' : ''}`}>
-          <Icon name="calendar-due" size={14} />
-          {echeance
-            ? `Pour le ${dateLongue(echeance)}${aHeure ? ` à ${heureCourte(echeance)}` : ''}`
-            : 'Sans date limite'}
-        </span>
-        {donne && (
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="calendar" size={14} />Donné le {donne.toLocaleDateString('fr-FR')}
-          </span>
-        )}
-        {devoir.rendu_en_ligne && (
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="upload" size={14} />À rendre en ligne
-          </span>
-        )}
-      </div>
-
-      {devoir.fichiers?.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <p className="text-xs font-semibold text-[#6B7185]">Pièces jointes</p>
-          <ListePiecesJointes fichiers={devoir.fichiers} type="devoir" />
-        </div>
-      )}
-
-      {aRendu && (
-        <div className="rounded-xl border border-[#E1E5EE] bg-[#F7F8FB] p-3 flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[#001257]">Mon rendu</span>
-            {devoir.rendu_at && <span className="text-[#6B7185]">Déposé le {dateHeureCourte(devoir.rendu_at)}</span>}
+      {ouvert && (
+        <div id={idDetail} className="flex flex-col gap-3 border-t border-[#EEF1F7] px-4 pb-4 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${COULEURS_TYPE[devoir.type] ?? COULEURS_TYPE.travail_a_faire}`}>
+              {libelleType(devoir.type)}
+            </span>
+            {enRetard && <BadgeStatut statut={devoir.statut} enRetard />}
+            {(!enRetard || devoir.statut !== 'a_faire') && <BadgeStatut statut={devoir.statut} />}
+            {prof && <span className="text-xs font-semibold text-[#6B7185]">{prof}</span>}
           </div>
-          {devoir.commentaire_eleve && (
-            <p className="text-xs text-[#1A1D2E] whitespace-pre-line break-words">{devoir.commentaire_eleve}</p>
-          )}
-          <ListePiecesJointes fichiers={devoir.fichiers_rendus} type="rendu" />
-        </div>
-      )}
 
-      {aCorrection && (
-        <div className="rounded-xl border border-[#BCE3CE] bg-[#F3FBF7] p-3 flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#1E7F55]">Correction du professeur</span>
-            {devoir.note !== null && (
-              <span className="rounded-full bg-[#1E7F55] px-2.5 py-0.5 text-xs font-bold text-white">
-                Note : {formaterNote(devoir.note)}
+          {devoir.description && (
+            <p className="text-sm leading-relaxed text-[#1A1D2E] whitespace-pre-line break-words">{devoir.description}</p>
+          )}
+
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#6B7185]">
+            <span className={`inline-flex items-center gap-1.5 ${enRetard ? 'font-semibold text-[#B23A3A]' : ''}`}>
+              <Icon name="calendar-due" size={14} />
+              {echeance
+                ? `Pour le ${dateLongue(echeance)}${aHeure ? ` à ${heureCourte(echeance)}` : ''}`
+                : 'Sans date limite'}
+            </span>
+            {donne && (
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="calendar" size={14} />Donné le {donne.toLocaleDateString('fr-FR')}
+              </span>
+            )}
+            {devoir.rendu_en_ligne && (
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="upload" size={14} />À rendre en ligne
               </span>
             )}
           </div>
-          {devoir.appreciation && (
-            <p className="text-sm text-[#1A1D2E] whitespace-pre-line break-words">{devoir.appreciation}</p>
-          )}
-          {devoir.corrige_at && (
-            <p className="text-[11px] text-[#6B7185]">Corrigé le {dateHeureCourte(devoir.corrige_at)}</p>
-          )}
-        </div>
-      )}
 
-      {(peutMarquerFait || peutRendre) && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EEF1F7]">
-          {peutMarquerFait && (
-            <button
-              type="button"
-              disabled={enCours}
-              onClick={onBasculerFait}
-              className={btnSecondaire}
-            >
-              <Icon name={devoir.statut === 'fait' ? 'arrow-back-up' : 'check'} size={15} />
-              {devoir.statut === 'fait' ? 'Marquer à faire' : 'Marquer comme fait'}
-            </button>
+          {devoir.fichiers?.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs font-semibold text-[#6B7185]">Pièces jointes</p>
+              <ListePiecesJointes fichiers={devoir.fichiers} type="devoir" />
+            </div>
           )}
-          {peutRendre && (
-            <button type="button" onClick={onRendre} className={btnPrincipal}>
-              <Icon name="upload" size={15} />
-              {devoir.statut === 'rendu' ? 'Ajouter un fichier au rendu' : 'Rendre en ligne'}
-            </button>
+
+          {aRendu && (
+            <div className="rounded-xl border border-[#E1E5EE] bg-[#F7F8FB] p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#001257]">Mon rendu</span>
+                {devoir.rendu_at && <span className="text-[#6B7185]">Déposé le {dateHeureCourte(devoir.rendu_at)}</span>}
+              </div>
+              {devoir.commentaire_eleve && (
+                <p className="text-xs text-[#1A1D2E] whitespace-pre-line break-words">{devoir.commentaire_eleve}</p>
+              )}
+              <ListePiecesJointes fichiers={devoir.fichiers_rendus} type="rendu" />
+            </div>
+          )}
+
+          {aCorrection && (
+            <div className="rounded-xl border border-[#BCE3CE] bg-[#F3FBF7] p-3 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1E7F55]">Correction du professeur</span>
+                {devoir.note !== null && (
+                  <span className="rounded-full bg-[#1E7F55] px-2.5 py-0.5 text-xs font-bold text-white">
+                    Note : {formaterNote(devoir.note)}
+                  </span>
+                )}
+              </div>
+              {devoir.appreciation && (
+                <p className="text-sm text-[#1A1D2E] whitespace-pre-line break-words">{devoir.appreciation}</p>
+              )}
+              {devoir.corrige_at && (
+                <p className="text-[11px] text-[#6B7185]">Corrigé le {dateHeureCourte(devoir.corrige_at)}</p>
+              )}
+            </div>
+          )}
+
+          {(peutMarquerFait || peutRendre) && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EEF1F7]">
+              {peutMarquerFait && (
+                <button
+                  type="button"
+                  disabled={enCours}
+                  onClick={onBasculerFait}
+                  className={btnSecondaire}
+                >
+                  <Icon name={devoir.statut === 'fait' ? 'arrow-back-up' : 'check'} size={15} />
+                  {devoir.statut === 'fait' ? 'Marquer à faire' : 'Marquer comme fait'}
+                </button>
+              )}
+              {peutRendre && (
+                <button type="button" onClick={onRendre} className={btnPrincipal}>
+                  <Icon name="upload" size={15} />
+                  {devoir.statut === 'rendu' ? 'Ajouter un fichier au rendu' : 'Rendre en ligne'}
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -537,6 +636,8 @@ function DevoirsProf() {
   const [devoirEdite, setDevoirEdite] = useState(null);
   const [devoirASupprimer, setDevoirASupprimer] = useState(null);
   const [notice, setNotice] = useState(null); // { titre, echecs, action } après une création, modification ou suppression
+  const [classeFiltre, setClasseFiltre] = useState('');
+  const [matiereFiltre, setMatiereFiltre] = useState('');
 
   const apresCreation = ({ devoir, echecs }) => {
     devoirs.setData(liste => trierDevoirs([devoir, ...(liste ?? [])]));
@@ -572,23 +673,50 @@ function DevoirsProf() {
 
           {notice && <Notice notice={notice} onClose={() => setNotice(null)} />}
 
+          {devoirs.data?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <MenuFiltre
+                id="filtre-classe"
+                label="Filtrer les devoirs par classe"
+                tous="Toutes les classes"
+                valeur={classeFiltre}
+                options={optionsDistinctes(devoirs.data, d => d.classe, classeFiltre)}
+                onChange={setClasseFiltre}
+              />
+              <MenuFiltre
+                id="filtre-matiere-prof"
+                label="Filtrer les devoirs par matière"
+                tous="Toutes les matières"
+                valeur={matiereFiltre}
+                options={optionsDistinctes(devoirs.data, nomMatiere, matiereFiltre)}
+                onChange={setMatiereFiltre}
+              />
+            </div>
+          )}
+
           <DataState state={devoirs}>
-            {liste => (liste.length ? (
-              <ul className="flex flex-col gap-3">
-                {liste.map(devoir => (
-                  <li key={devoir.id}>
+            {liste => {
+              if (!liste.length) {
+                return <p className="py-12 text-center text-sm text-[#6B7185]">Vous n'avez pas encore donné de devoir.</p>;
+              }
+              const visibles = liste.filter(d =>
+                (!classeFiltre || d.classe === classeFiltre) && (!matiereFiltre || nomMatiere(d) === matiereFiltre));
+              return visibles.length ? (
+                <ListeParMatiere
+                  liste={visibles}
+                  rendreDevoir={devoir => (
                     <CarteDevoir
                       devoir={devoir}
                       onSuivi={() => setDevoirSuiviId(devoir.id)}
                       onModifier={() => { setNotice(null); setDevoirEdite(devoir); }}
                       onSupprimer={() => { setNotice(null); setDevoirASupprimer(devoir); }}
                     />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="py-12 text-center text-sm text-[#6B7185]">Vous n'avez pas encore donné de devoir.</p>
-            ))}
+                  )}
+                />
+              ) : (
+                <p className="py-12 text-center text-sm text-[#6B7185]">Aucun devoir avec ces filtres.</p>
+              );
+            }}
           </DataState>
         </div>
       </main>
@@ -648,59 +776,70 @@ function CarteDevoir({ devoir, onSuivi, onModifier, onSupprimer }) {
   const donne = lireDate(devoir.donne_le);
   const nbFichiers = devoir.fichiers?.length ?? 0;
   const aHeure = echeance && heureCourte(echeance) !== '23h59'; // 23h59 = « dans la journée », inutile à afficher
+  const [ouvert, setOuvert] = useState(false);
+  const idDetail = `devoir-prof-${devoir.id}-detail`;
 
   return (
-    <article className="rounded-2xl border border-[#E1E5EE] bg-white p-5 flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${COULEURS_TYPE[devoir.type] ?? COULEURS_TYPE.travail_a_faire}`}>
-            {libelleType(devoir.type)}
-          </span>
-          <span className="text-xs font-bold uppercase tracking-wide text-[#07A6A6]">{devoir.classe} · {devoir.matiere}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7185]">
-          <span className="rounded-full bg-[#EEF1F7] px-2.5 py-0.5 font-semibold text-[#001257]">
-            {Number(devoir.faits ?? 0)}/{Number(devoir.eleves ?? 0)} faits
-          </span>
-          {devoir.rendu_en_ligne && (
-            <span className="rounded-full bg-[#E3F6F6] px-2.5 py-0.5 font-semibold text-[#056D6D]">
-              {pluriel(Number(devoir.rendus ?? 0), 'rendu')}
+    <article className="rounded-xl border border-[#E1E5EE] bg-white">
+      {/* La classe reste à côté du titre : un même devoir peut être donné à plusieurs classes */}
+      <EnTeteRepliable
+        titre={devoir.titre}
+        complement={devoir.classe}
+        ouvert={ouvert}
+        onBasculer={() => setOuvert(o => !o)}
+        idDetail={idDetail}
+      />
+
+      {ouvert && (
+        <div id={idDetail} className="flex flex-col gap-2.5 border-t border-[#EEF1F7] px-4 pb-4 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${COULEURS_TYPE[devoir.type] ?? COULEURS_TYPE.travail_a_faire}`}>
+              {libelleType(devoir.type)}
             </span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7185]">
+              <span className="rounded-full bg-[#EEF1F7] px-2.5 py-0.5 font-semibold text-[#001257]">
+                {Number(devoir.faits ?? 0)}/{Number(devoir.eleves ?? 0)} faits
+              </span>
+              {devoir.rendu_en_ligne && (
+                <span className="rounded-full bg-[#E3F6F6] px-2.5 py-0.5 font-semibold text-[#056D6D]">
+                  {pluriel(Number(devoir.rendus ?? 0), 'rendu')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {devoir.description && (
+            <p className="text-sm leading-relaxed text-[#1A1D2E] whitespace-pre-line break-words">{devoir.description}</p>
           )}
+
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#6B7185]">
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="calendar-due" size={14} />
+              {echeance ? `Pour le ${dateLongue(echeance)}${aHeure ? ` à ${heureCourte(echeance)}` : ''}` : 'Sans date limite'}
+            </span>
+            {donne && <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={14} />Donné le {donne.toLocaleDateString('fr-FR')}</span>}
+            {devoir.rendu_en_ligne && <span className="inline-flex items-center gap-1.5"><Icon name="upload" size={14} />À rendre en ligne</span>}
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="paperclip" size={14} />
+              {nbFichiers ? pluriel(nbFichiers, 'pièce jointe') : 'Aucune pièce jointe'}
+            </span>
+          </div>
+
+          <ListePiecesJointes fichiers={devoir.fichiers} type="devoir" />
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1 border-t border-[#EEF1F7]">
+            <button type="button" onClick={onSupprimer} className={btnSecondaire} aria-label={`Supprimer le devoir « ${devoir.titre} »`}>
+              <Icon name="trash" size={15} /> Supprimer
+            </button>
+            <button type="button" onClick={onModifier} className={btnSecondaire} aria-label={`Modifier le devoir « ${devoir.titre} »`}>
+              <Icon name="pencil" size={15} /> Modifier
+            </button>
+            <button type="button" onClick={onSuivi} className={btnSecondaire}>
+              <Icon name="users" size={15} /> Suivi et correction
+            </button>
+          </div>
         </div>
-      </div>
-
-      <h2 className="text-base font-bold text-[#001257] leading-snug break-words">{devoir.titre}</h2>
-      {devoir.description && (
-        <p className="text-sm leading-relaxed text-[#1A1D2E] whitespace-pre-line break-words">{devoir.description}</p>
       )}
-
-      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#6B7185]">
-        <span className="inline-flex items-center gap-1.5">
-          <Icon name="calendar-due" size={14} />
-          {echeance ? `Pour le ${dateLongue(echeance)}${aHeure ? ` à ${heureCourte(echeance)}` : ''}` : 'Sans date limite'}
-        </span>
-        {donne && <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={14} />Donné le {donne.toLocaleDateString('fr-FR')}</span>}
-        {devoir.rendu_en_ligne && <span className="inline-flex items-center gap-1.5"><Icon name="upload" size={14} />À rendre en ligne</span>}
-        <span className="inline-flex items-center gap-1.5">
-          <Icon name="paperclip" size={14} />
-          {nbFichiers ? pluriel(nbFichiers, 'pièce jointe') : 'Aucune pièce jointe'}
-        </span>
-      </div>
-
-      <ListePiecesJointes fichiers={devoir.fichiers} type="devoir" />
-
-      <div className="flex flex-wrap justify-end gap-2 pt-1 border-t border-[#EEF1F7]">
-        <button type="button" onClick={onSupprimer} className={btnSecondaire} aria-label={`Supprimer le devoir « ${devoir.titre} »`}>
-          <Icon name="trash" size={15} /> Supprimer
-        </button>
-        <button type="button" onClick={onModifier} className={btnSecondaire} aria-label={`Modifier le devoir « ${devoir.titre} »`}>
-          <Icon name="pencil" size={15} /> Modifier
-        </button>
-        <button type="button" onClick={onSuivi} className={btnSecondaire}>
-          <Icon name="users" size={15} /> Suivi et correction
-        </button>
-      </div>
     </article>
   );
 }
